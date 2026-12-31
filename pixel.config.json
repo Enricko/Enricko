@@ -1,0 +1,35 @@
+{
+  "user": "Enricko",
+  "sign": "ENRICKO",
+  "city": "Yogyakarta",
+  "latitude": -7.80,
+  "longitude": 110.37,
+  "utc_offset": 7,
+  "view": "volcano",
+  "hide_repos": [],
+  "hide_languages": [],
+  "full_name": "Enricko Putra Hartono",
+  "role": "Software engineer, a.k.a. Lufria",
+  "about": "I build fast, self-hosted systems in Rust, Go and TypeScript. Open to remote work.",
+  "projects": {
+    "RAST": {
+      "line": "A web desktop for your Linux server",
+      "about": "Files, Docker, mail, a terminal and an AI agent that works inside apps.",
+      "tags": ["Rust", "AGPL-3.0", "Self-hosted"]
+    },
+    "desktop-remote": {
+      "about": "Control a Windows PC from any browser, with one Rust .exe.",
+      "tags": ["Rust"]
+    },
+    "lufria-monitor": {
+      "about": "Live stats, power use and cost for a Linux home server.",
+      "tags": ["TypeScript"]
+    }
+  },
+  "stack": {
+    "Languages": ["Go", "Rust", "TypeScript", "Python", "Dart", "PHP"],
+    "Frameworks": ["Gin", "Axum", "Flutter", "Laravel", "Flask-RESTX", "PyTorch"],
+    "Servers": ["Linux", "Docker", "nginx", "Cloudflare Tunnel", "n8n"],
+    "AI": ["Claude", "Codex", "Hermes"]
+  }
+}
