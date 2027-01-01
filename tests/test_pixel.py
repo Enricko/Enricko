@@ -199,31 +199,33 @@ class Live(unittest.TestCase):
             render_pixel.draw_room = was
 
     def test_the_server_keeps_its_data_fresh(self):
-        """Commits every third turn, the weather every turn but the first, and a failure changes nothing."""
-        asked, turns = [], []
-        was = data.refresh, data.forecast
+        """Commits every 30 minutes, the weather every 10, a look at the room every minute, and a failure changes nothing."""
+        asked, turns, looks = [], [], []
+        was = data.refresh, data.forecast, live_room.picture
         first = live_room.STORE.get()
 
         def refresh(cfg, had, cups):
             self.assertFalse(cups)
-            asked.append("commits")
-            if len(turns) == 3:
+            asked.append(("commits", len(turns)))
+            if len(turns) == 30:
                 raise OSError("no network")
             return {**had, "commits": [{"n": len(turns)}]}
 
         def sleep(secs):
             turns.append(secs)
-            if len(turns) == 7:
+            if len(turns) == 65:
                 raise KeyboardInterrupt
 
-        data.refresh, data.forecast = refresh, lambda cfg, get=None: asked.append("weather")
+        data.refresh, data.forecast = refresh, lambda cfg, get=None: asked.append(("weather", len(turns)))
+        live_room.picture = looks.append
         try:
             with self.assertRaises(KeyboardInterrupt):
                 live_room.keep_fresh(sleep)
         finally:
-            data.refresh, data.forecast = was
-        self.assertEqual(asked, ["commits", "weather", "weather", "commits", "weather", "weather", "commits", "weather"])
-        self.assertEqual(live_room.STORE.get(), {**first, "commits": [{"n": 6}]})
+            data.refresh, data.forecast, live_room.picture = was
+        self.assertEqual(asked, [("commits", 0), ("weather", 10), ("weather", 20), ("commits", 30), ("weather", 40), ("weather", 50), ("commits", 60), ("weather", 60)])
+        self.assertEqual((len(looks), set(turns)), (64, {60}))
+        self.assertEqual(live_room.STORE.get(), {**first, "commits": [{"n": 60}]})
 
     def test_half_an_answer_is_not_used(self):
         was, live_room.quick = live_room.quick, lambda *a, **k: {"commits": [], "books": [["Go", 1]]}

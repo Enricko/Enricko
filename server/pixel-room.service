@@ -17,7 +17,7 @@ ProtectControlGroups=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 CapabilityBoundingSet=
 MemoryMax=200M
-CPUQuota=50%
+CPUQuota=100%
 
 [Install]
 WantedBy=multi-user.target

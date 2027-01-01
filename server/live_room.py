@@ -60,21 +60,24 @@ _lock = threading.Lock()
 
 def keep_fresh(sleep=time.sleep) -> None:
     """Runs for as long as the server does. GitHub allows 60 questions an hour
-    without a token, and one look at the commits takes about 8."""
+    without a token, and one look at the commits takes about 8. Looks at the
+    room once a minute, so it is drawn before a visitor would have to wait:
+    GitHub's image proxy gives up after about 4 seconds."""
     WEATHER.get()
     store = STORE.get()
     STORE.ttl = WEATHER.ttl = float("inf")  # from here on only this thread asks
-    turn = 0
+    minute = 0
     while True:
         try:
-            if turn % 3 == 0:
+            if minute % 30 == 0:
                 STORE.value = store = data.refresh(CFG, had=store, cups=False)
-            if turn and CFG.get("city"):
+            if minute and minute % 10 == 0 and CFG.get("city"):
                 WEATHER.value = data.forecast(CFG) or WEATHER.value
+            picture(dt.datetime.now(data.zone(CFG)))
         except Exception as err:  # noqa: BLE001: try again next time
             print(f"error: {err!r}", file=sys.stderr)
-        turn += 1
-        sleep(600)
+        minute += 1
+        sleep(60)
 
 
 def picture(now: dt.datetime) -> str:
@@ -106,8 +109,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.send_response(200)
         self.send_header("Content-Type", "image/svg+xml; charset=utf-8")
-        # GitHub's image proxy and browsers ask again on every view
-        self.send_header("Cache-Control", "no-cache, no-store, must-revalidate, max-age=0")
+        # GitHub's image proxy and browsers ask again on every view. Without
+        # "private" the proxy lets visitors of the same moment in one by one.
+        self.send_header("Cache-Control", "private, no-cache, no-store, must-revalidate, max-age=0")
         self.send_header("Expires", "0")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
