@@ -214,16 +214,18 @@ def load() -> dict:
     return json.loads(STORE.read_text()) if STORE.exists() else {}
 
 
-def refresh(cfg: dict, get=fetch) -> dict:
-    """Fresh data over the last good data: whatever can't be had stays as it was."""
-    data = load()
+def refresh(cfg: dict, get=fetch, had: dict | None = None, cups: bool = True) -> dict:
+    """Fresh data over the last good data: whatever can't be had stays as it was.
+    Without cups the numbers behind the trophies, which the room doesn't show, are not asked for."""
+    data = dict(load() if had is None else had)
     user = cfg["user"]
     repos = public_repos(user, get)
     if repos:
         data["books"] = books(repos, cfg.get("hide_languages", []))
         data["repos"] = {r["name"]: {"stars": r.get("stargazers_count", 0), "language": r.get("language")}
                          for r in repos if r["name"] in cfg["projects"]}
-        data["tally"] = data.get("tally", {}) | tally(user, repos, dt.datetime.now(dt.timezone.utc), get)
+        if cups:
+            data["tally"] = data.get("tally", {}) | tally(user, repos, dt.datetime.now(dt.timezone.utc), get)
         log = commits(user, repos, cfg.get("hide_repos", []), zone(cfg), get)
         if log:
             data["commits"] = log

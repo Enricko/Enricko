@@ -1,22 +1,21 @@
 #!/usr/bin/env python3
 """The pixel room, drawn for whoever opens the profile, with a clock that runs.
 
-    GET /live/room.svg     (any address gives the room)
+    GET /room.svg     (any address gives the room)
 
 A README picture can't run scripts, so it can't find out the time. It can run
 CSS though: this server writes the time into the picture as it is sent, and
 the digits go on from there by themselves (see live_clock in pixel/room.py).
 
-What the room shows comes from the `room` branch, where pixel-room.yml leaves
-the latest commits, contributions and a forecast for the next days. The
-weather is asked for here as well. When neither can be had, the last good
-answer and the data committed to this repository still make a whole room.
-
-Runs as a Vercel function (api/room.py), or on any box:
+On a box that is always on, it asks GitHub for the latest commits every half
+hour and for the weather every 10 minutes, so a visitor never waits for either:
 
     python3 server/live_room.py --port 8788
 
-Only the Python standard library is needed.
+As a Vercel function (api/room.py) it takes them from data.json on the `room`
+branch, where pixel-room.yml leaves them. Whenever something can't be had, the
+last good answer or the data committed to this repository still makes a whole
+room. Only the Python standard library is needed.
 """
 
 from __future__ import annotations
@@ -25,6 +24,7 @@ import argparse
 import datetime as dt
 import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -58,6 +58,25 @@ _drawn: tuple | None = None
 _lock = threading.Lock()
 
 
+def keep_fresh(sleep=time.sleep) -> None:
+    """Runs for as long as the server does. GitHub allows 60 questions an hour
+    without a token, and one look at the commits takes about 8."""
+    WEATHER.get()
+    store = STORE.get()
+    STORE.ttl = WEATHER.ttl = float("inf")  # from here on only this thread asks
+    turn = 0
+    while True:
+        try:
+            if turn % 3 == 0:
+                STORE.value = store = data.refresh(CFG, had=store, cups=False)
+            if turn and CFG.get("city"):
+                WEATHER.value = data.forecast(CFG) or WEATHER.value
+        except Exception as err:  # noqa: BLE001: try again next time
+            print(f"error: {err!r}", file=sys.stderr)
+        turn += 1
+        sleep(600)
+
+
 def picture(now: dt.datetime) -> str:
     """The room at the moment `now`. Everything but the clock is drawn once and
     kept until the day, the sky or the data changes."""
@@ -65,7 +84,7 @@ def picture(now: dt.datetime) -> str:
     weather = POOL.submit(WEATHER.get)
     store = STORE.get()
     sky = data.sky(CFG, weather.result(), now) or data.sky(CFG, store.get("forecast"), now) or data.without_city(now)
-    key = (now.date(), sky["kind"], sky["part"], id(store))
+    key = (now.date(), sky["kind"], sky["part"], [store[k] for k in NEEDED])
     with _lock:
         if _drawn is None or _drawn[0] != key:
             _drawn = (key, render_pixel.draw_room(CFG, store, sky, now, live=True).split(room.CLOCK))
@@ -97,11 +116,19 @@ class Handler(BaseHTTPRequestHandler):
 
     do_HEAD = do_GET  # noqa: N815
 
+    def log_request(self, code="-", size="-") -> None:
+        """Only errors are worth a line."""
+
+
+class Server(ThreadingHTTPServer):
+    request_queue_size = 128  # the usual 5 turns visitors away when many come at once
+
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8788)
     args = ap.parse_args()
-    print(f"the room is on http://{args.host}:{args.port}/live/room.svg")
-    ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()
+    threading.Thread(target=keep_fresh, daemon=True).start()
+    print(f"the room is on http://{args.host}:{args.port}/room.svg", flush=True)
+    Server((args.host, args.port), Handler).serve_forever()

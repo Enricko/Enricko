@@ -1,0 +1,23 @@
+[Unit]
+Description=The pixel room on github.com/Enricko, drawn for each visitor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 -B /opt/pixel-room/server/live_room.py --port 8788
+Restart=always
+RestartSec=5
+# It only reads its own folder and asks GitHub and Open-Meteo.
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+MemoryMax=200M
+CPUQuota=50%
+
+[Install]
+WantedBy=multi-user.target

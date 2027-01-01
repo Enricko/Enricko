@@ -192,8 +192,38 @@ class Live(unittest.TestCase):
                 self.assertEqual(len(drawn), times, (hour, minute))
             live_room.picture(dt.datetime(2026, 1, 3, 22, 30, tzinfo=WIB))
             self.assertEqual(len(drawn), 3)
+            live_room.STORE.value = {**live_room.STORE.value, "commits": []}
+            live_room.picture(dt.datetime(2026, 1, 3, 22, 31, tzinfo=WIB))
+            self.assertEqual(len(drawn), 4)
         finally:
             render_pixel.draw_room = was
+
+    def test_the_server_keeps_its_data_fresh(self):
+        """Commits every third turn, the weather every turn but the first, and a failure changes nothing."""
+        asked, turns = [], []
+        was = data.refresh, data.forecast
+        first = live_room.STORE.get()
+
+        def refresh(cfg, had, cups):
+            self.assertFalse(cups)
+            asked.append("commits")
+            if len(turns) == 3:
+                raise OSError("no network")
+            return {**had, "commits": [{"n": len(turns)}]}
+
+        def sleep(secs):
+            turns.append(secs)
+            if len(turns) == 7:
+                raise KeyboardInterrupt
+
+        data.refresh, data.forecast = refresh, lambda cfg, get=None: asked.append("weather")
+        try:
+            with self.assertRaises(KeyboardInterrupt):
+                live_room.keep_fresh(sleep)
+        finally:
+            data.refresh, data.forecast = was
+        self.assertEqual(asked, ["commits", "weather", "weather", "commits", "weather", "weather", "commits", "weather"])
+        self.assertEqual(live_room.STORE.get(), {**first, "commits": [{"n": 6}]})
 
     def test_half_an_answer_is_not_used(self):
         was, live_room.quick = live_room.quick, lambda *a, **k: {"commits": [], "books": [["Go", 1]]}

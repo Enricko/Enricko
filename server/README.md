@@ -7,20 +7,46 @@ window shows the sky there at that moment.
 | Part | Comes from | Fresh to within |
 |---|---|---|
 | clock, calendar | the moment the picture is sent; CSS moves the digits on | a second or two |
-| window | Open-Meteo, else the forecast saved in `data.json` | 10 min |
-| commits, lights, books | `data.json` on the `room` branch, left there by `pixel-room.yml` | whenever GitHub last ran it |
+| window | Open-Meteo | 10 min |
+| commits, lights, books | GitHub | 30 min |
 
-If the drawing fails, the visitor is sent to the last `room.svg` on the `room`
-branch. Nothing secret is needed.
+Nothing secret is needed. To try it: `python3 server/live_room.py`, then
+http://127.0.0.1:8788/room.svg
 
-1. On Vercel: **Add New → Project**, import `Enricko/Enricko`, leave every
-   setting as it is, **Deploy**. `vercel.json` does the rest.
-2. Check `https://<your-project>.vercel.app/live/room.svg`.
-3. Put that address in `live_room` in `pixel.config.json` and run
-   `python3 scripts/render_pixel.py`, which writes it into `README.md`. Leave
-   `live_room` empty to go back to the drawing on the `room` branch.
+## On the home server
 
-Locally: `python3 server/live_room.py`, then http://127.0.0.1:8788/live/room.svg
+This repository is cloned to `/opt/pixel-room`, `pixel-room.service` runs it,
+and nginx shows it as `https://lufria.tech/room.svg`:
+
+```nginx
+location = /room.svg {
+    proxy_pass http://127.0.0.1:8788;
+    proxy_connect_timeout 2s;
+    proxy_read_timeout 8s;
+    error_page 502 504 = @still_room;
+}
+# when the service is down: the last drawing on the room branch
+location @still_room {
+    add_header Cache-Control "no-cache" always;
+    return 302 https://raw.githubusercontent.com/Enricko/Enricko/room/room.svg;
+}
+```
+
+After a change: `git -C /opt/pixel-room pull`, then
+`systemctl restart pixel-room`. When the whole server is off, the picture on
+the profile is missing until it is back.
+
+## Or on Vercel
+
+Import the repository and deploy it as it is; `vercel.json` does the rest. The
+room is at `https://<your-project>.vercel.app/live/room.svg`, and its commits
+are as fresh as GitHub's last run of `pixel-room.yml`.
+
+## Showing it
+
+Put the address in `live_room` in `pixel.config.json` and run
+`python3 scripts/render_pixel.py`, which writes it into `README.md`. Leave
+`live_room` empty to go back to the drawing on the `room` branch.
 
 # Live cards
 
