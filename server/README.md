@@ -16,10 +16,10 @@ http://127.0.0.1:8788/room.svg
 ## On the home server
 
 This repository is cloned to `/opt/pixel-room`, `pixel-room.service` runs it,
-and nginx shows it as `https://lufria.tech/room.svg`:
+and nginx shows it as `https://lufria.tech/live/room.svg`:
 
 ```nginx
-location = /room.svg {
+location = /live/room.svg {
     proxy_pass http://127.0.0.1:8788;
     proxy_connect_timeout 2s;
     proxy_read_timeout 8s;

@@ -6,7 +6,7 @@
   "longitude": 110.37,
   "utc_offset": 7,
   "view": "volcano",
-  "live_room": "",
+  "live_room": "https://lufria.tech/live/room.svg",
   "hide_repos": [],
   "hide_languages": [],
   "full_name": "Enricko Putra Hartono",
