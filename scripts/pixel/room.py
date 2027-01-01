@@ -20,7 +20,7 @@ import random
 
 from .canvas import Canvas, Motion, document, hexc, mix, mul
 from . import portrait
-from .catlife import Life
+from .catlife import TV, Life, quilt, steam
 from .daylight import LAND, TONE, Day, sky
 from .font import BODY, MINI, plain, width, wrap
 
@@ -535,11 +535,7 @@ def desk(c: Canvas) -> None:
     top, lite, mid, dark = "#d9a066", "#edbb83", "#b87c45", "#7d4d2c"
     c.rect(62, 91, 144, 4, top).rect(62, 91, 144, 1, lite).rect(62, 95, 144, 1, dark)
     c.rect(66, 96, 4, 25, mid).rect(69, 96, 1, 25, dark)
-    c.rect(166, 96, 36, 25, mid).rect(201, 96, 1, 25, dark).rect(166, 96, 36, 1, dark)
-    for y in (98, 106, 114):
-        c.rect(168, y, 32, 7 if y < 114 else 6, top).rect(168, y, 32, 1, lite)
-        c.rect(181, y + 3, 6, 1, dark)
-    c.rect(70, 97, 96, 3, dark)
+    c.rect(70, 97, 134, 3, dark).rect(203, 96, 3, 25, mid).rect(205, 96, 1, 25, dark)
     # monitor stand, keyboard, mouse
     c.rect(124, 84, 16, 5, "#3b4152").rect(124, 84, 3, 5, "#555d73").rect(114, 89, 36, 2, "#4a5166").rect(114, 89, 36, 1, "#666f88")
     c.rect(98, 89, 12, 2, "#e6dcc6")  # notebook
@@ -664,36 +660,26 @@ def mug(c: Canvas) -> None:
         c.dot(x + dx, dy, "#2f8f58")
 
 
-def steam(m: Motion, color: str) -> str:
-    frames = []
-    for f in range(4):
-        c = Canvas(W, H)
-        for j in range(10):
-            k = (j + f) % 4
-            if (j + f) % 7 != 6:
-                c.dot(67 + (k in (1, 2)), 81 - j, color)
-            if (j + f) % 6 != 5 and j < 8:
-                c.dot(70 - (k in (0, 1)), 80 - j, color)
-        frames.append(c.svg())
-    return '<g opacity=".6">' + m.cycle("steam", frames, [0.4] * 4) + "</g>"
-
-
 def cabinet(c: Canvas, e: Canvas) -> None:
-    """The home server: an old laptop on a cabinet whose front is all lights."""
-    x, y = 236, 93
-    c.rect(x, y, 66, 28, "#474d60").rect(x, y, 66, 2, "#6a728a").rect(x + 65, y + 2, 1, 26, "#2f3342")
-    c.rect(x, y + 27, 66, 1, "#2a2d3a").rect(x + 2, y + 28, 5, 2, "#2a2d3a").rect(x + 59, y + 28, 5, 2, "#2a2d3a")
-    e.rect(x + 2, y + 3, 62, 23, "#0b0f16")
-    # the laptop, shut
-    c.rect(x + 4, 89, 56, 4, "#2b2f3c").rect(x + 4, 89, 56, 1, "#4a5166").rect(x + 4, 92, 56, 1, "#1b1e27")
-    e.rect(x + 5, 91, 54, 1, "#0b0f16")
-    # cable down the back
-    c.rect(x + 66, 100, 2, 1, "#2a2d3a").rect(x + 68, 100, 1, 21, "#2a2d3a").rect(x + 68, 121, 14, 1, "#2a2d3a")
+    """The home server, below the desk: a cabinet whose front is all lights."""
+    x, y, w = 146, 96, 57
+    c.rect(x, y, w, 25, "#474d60").rect(x, y, w, 1, "#6a728a").rect(x + w - 1, y + 1, 1, 24, "#2f3342").rect(x, y + 24, w, 1, "#2a2d3a")
+    e.rect(x + 1, y + 1, w - 2, 23, "#0b0f16")
+
+
+def bed(c: Canvas) -> None:
+    """Lufria's bed below the window, made: the head of it on the right."""
+    wood, lite, dark = "#c98f58", "#e0aa72", "#7d4d2c"
+    c.rect(231, 110, 86, 6, wood).rect(231, 110, 86, 1, lite).rect(231, 115, 86, 1, dark)  # the side
+    c.rect(234, 103, 80, 8, "#f4ecdc").rect(234, 109, 80, 1, "#cdbf9f")  # the mattress
+    for x, y, h in ((229, 99, 23), (313, 84, 38)):  # the boards at the foot and at the head
+        c.rect(x, y, 5, h, wood).rect(x, y, 5, 1, lite).rect(x, y, 1, h, lite).rect(x + 4, y, 1, h, dark).rect(x - 1, y - 2, 7, 2, lite).rect(x - 1, y - 1, 7, 1, wood)
+    c.rrect(290, 95, 22, 9, "#fffaf0", 2).rect(292, 103, 19, 1, "#d8cbb0").rect(310, 97, 1, 5, "#d8cbb0")  # the pillow
 
 
 def lights(days: list[int], m: Motion, rnd: random.Random) -> str:
-    """The last 20 weeks of contributions, a column a week, newest right."""
-    x0, y0, weeks = 239, 97, 20
+    """The last 18 weeks of contributions, a column a week, newest right."""
+    x0, y0, weeks = 148, 98, 18
     levels = days[-(weeks * 7):]
     still = Canvas(W, H)
     twinkle = [Canvas(W, H) for _ in range(3)]
@@ -715,22 +701,29 @@ def lights(days: list[int], m: Motion, rnd: random.Random) -> str:
                           (40.1, "transform:translate(0,0);opacity:0"), (100, "transform:translate(0,0);opacity:0")], 7, f"steps({weeks})")
     out.append(f'<clipPath id="leds"><rect x="{x0}" y="{y0 - 1}" width="{weeks * 3}" height="22"/></clipPath>'
                f'<g clip-path="url(#leds)"><g class="{cls}" opacity="0">{sweep.svg()}</g></g>')
-    # the laptop's keyboard light, leaking out of the gap
+    # a strip of light along the top
     hues = ["#ff5f6d", "#ff9d5c", "#ffe066", "#4ade80", "#38d6e8", "#5b8cff", "#b57bff", "#ff6fc8", "#ff5f6d"]
     strip = Canvas(W * 2, H)
     for i in range(54 * 2 + 1):
         t = (i % 54) / 54 * 8
-        strip.dot(241 + i, 91, mix(hues[int(t)], hues[int(t) + 1], round((t - int(t)) * 3) / 3))
+        strip.dot(147 + i, 96, mix(hues[int(t)], hues[int(t) + 1], round((t - int(t)) * 3) / 3))
     cls = m.add("rgb", [(0, "transform:translate(0,0)"), (100, "transform:translate(-54px,0)")], 9, "steps(54)")
-    out.append(f'<clipPath id="gap"><rect x="241" y="91" width="54" height="1"/></clipPath><g clip-path="url(#gap)"><g class="{cls}">{strip.svg()}</g></g>')
+    out.append(f'<clipPath id="gap"><rect x="147" y="96" width="55" height="1"/></clipPath><g clip-path="url(#gap)"><g class="{cls}">{strip.svg()}</g></g>')
     return "".join(out)
 
 
-def parcels(c: Canvas) -> None:
-    for x, y, w, h in ((209, 105, 23, 16), (212, 94, 17, 11)):
-        c.rect(x, y, w, h, "#cf9a62").rect(x, y, w, 1, "#e6b680").rect(x + w - 2, y, 2, h, "#a87443").rect(x, y + h - 1, w, 1, "#96633a")
-        c.rect(x + w // 2 - 2, y, 3, h, "#e9d3a4").rect(x + w // 2 - 2, y + h - 1, 3, 1, "#c4a872")
-    c.rect(212, 110, 6, 5, "#f6efe0").rect(213, 111, 4, 1, "#7d6b57").rect(213, 113, 3, 1, "#7d6b57")
+def television(c: Canvas) -> None:
+    """A little old one on a cabinet, turned to the bed, with a games console below. Dark, unless somebody plays."""
+    wood, lite, dark = "#c98f58", "#e0aa72", "#7d4d2c"
+    c.rect(207, 105, 21, 16, wood).rect(206, 104, 23, 1, lite).rect(206, 105, 23, 1, wood).rect(207, 106, 1, 15, lite).rect(227, 106, 1, 15, dark).rect(207, 120, 21, 1, dark)
+    c.rect(209, 108, 17, 8, "#3a2418").rect(211, 111, 13, 4, "#c9ccd6").rect(211, 111, 13, 1, "#eef0f6").rect(213, 113, 6, 1, "#5a6070").rect(221, 113, 1, 1, "#ff5f6d").rect(216, 118, 3, 1, dark)
+    for k in range(5):  # the aerial
+        c.rect(217 - k, 87 - k, 1, 1, "#4a4650").rect(219 + k, 87 - k, 1, 1, "#4a4650")
+    c.rect(207, 90, 3, 12, "#a3957a").rect(208, 89, 2, 14, "#a3957a")  # its side
+    c.rrect(210, 88, 18, 16, "#d6cbb3", 2).rect(212, 88, 14, 1, "#efe7d4").rect(211, 103, 16, 1, "#a3957a")
+    x, y, w, h = TV
+    c.rect(x - 1, y - 1, w + 2, h + 2, "#3a3646").rect(x, y, w, h, "#1c2334").rect(x + 1, y + 1, 3, 1, "#4b5a78").rect(x + 1, y + 2, 1, 2, "#4b5a78")
+    c.rect(226, 91, 1, 2, "#6a5f4e").rect(226, 95, 1, 2, "#6a5f4e").rect(226, 99, 1, 1, "#e0554f")
 
 
 def chair(c: Canvas) -> None:
@@ -762,7 +755,9 @@ def draw(data: dict) -> str:
     monitor(room, e)
     desk(room)
     cabinet(room, e)
-    parcels(room)
+    television(room)
+    bed(room)
+    quilt(room, [102] * 56)
     lamp_off, lamp_on = lamp(room)
     board, sign = neon(data["name"], m, day)
     room.paste(board)
@@ -784,7 +779,7 @@ def draw(data: dict) -> str:
         for j in range(24):
             patch.rect(200 - 2 * j, 122 + j, 42, 1, beam).rect(247 - 2 * j, 122 + j, 42, 1, beam)
         out.append(f'<g {day.fade(0, 0, .22, .3, .3, .32, .24, 0)}>{patch.svg()}</g>')
-    out.append(f'<g {day.fade(.28, .24, .18, .16, .16, .17, .18, .24)}><path fill="#101425" d="M62 121h146v3h-146zM234 121h70v4h-70zM8 119h30v3h-30zM98 136h48v2h-48zM208 121h26v2h-26z"/></g>')
+    out.append(f'<g {day.fade(.28, .24, .18, .16, .16, .17, .18, .24)}><path fill="#101425" d="M62 121h146v3h-146zM230 121h88v3h-88zM8 119h30v3h-30zM98 136h48v2h-48zM207 121h22v2h-22z"/></g>')
     out.append(f'<g clip-path="url(#glass)">{view_out(w, data.get("view", "volcano"), m, rnd, day)}</g>')
     out += [frame.svg(), still.svg(), m.cycle("leaf", [leaf_a.svg(), leaf_b.svg()], [2.4, 1.6]), room.svg(), picture(), page, front.svg()]
 
@@ -807,7 +802,7 @@ def draw(data: dict) -> str:
     cone = "".join(f"M{191 - j} {70 + j}h{12 + j}v1h-{12 + j}z" for j in range(20))
     out += [e.svg(), CLOCK if data.get("live") else still_clock(m, now), sign, commit_log(data["commits"], m, rnd), lights(data["days"], m, rnd)]
     out.append(f'<g{lamp_time}>{lamp_on.svg()}<path fill="#ffd98a" opacity=".17" d="{cone}"/><rect x="166" y="91" width="39" height="1" fill="#ffe3a3" opacity=".6"/></g>')
-    out += [steam(m, day.hue(lambda look: "#ffffff" if look else "#b9c8e6")), Life(now.date(), m, day).draw()]
+    out += [steam(m, "steam", day.hue(lambda look: "#ffffff" if look else "#b9c8e6"), 67, 81), Life(now.date(), m, day, dim).draw()]
     # rounded corners, cut on the grid
     corner = "M3 0H317V1H319V3H320V149H319V151H317V152H3V151H1V149H0V3H1V1H3Z"
     body = f'<style>{day.css()}</style><clipPath id="card"><path d="{corner}"/></clipPath><g clip-path="url(#card)">{"".join(out)}</g>'

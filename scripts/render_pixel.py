@@ -50,7 +50,7 @@ def draw_room(cfg: dict, store: dict, sky: dict, now: dt.datetime, live: bool = 
     where = f" over {cfg['city']}" if cfg.get("city") else ""
     day = daylight.Day(sky["rise"], sky["set"], now.hour + now.minute / 60)
     title = (f"{cfg['full_name']}'s pixel room {daylight.WORDS[day.look]}, with {SKY_WORDS[sky['kind']]}{where} in the window. "
-             f"A monitor scrolls the latest public commits, a white cat and fox in a grey scarf {catlife.DOES[catlife.doing(now.date(), day.rise, day.fall, day.hour)]}, "
+             f"A monitor scrolls the latest public commits, Lufria, a white cat-fox in a red scarf, {catlife.DOES[catlife.doing(now.date(), day.rise, day.fall, day.hour)]}, "
              f"a framed portrait hangs on the wall, and the shelf holds books for {', '.join(b[0] for b in store['books'][:10])}." + ("" if live else f" Redrawn {now:%d %b %Y, %H:%M}."))
     return room.draw({
         "name": cfg["sign"], "title": title, "now": now, "view": cfg.get("view", "volcano"),
@@ -69,7 +69,7 @@ def readme(cfg: dict, rev: str, tally: dict) -> str:
     city, live = cfg.get("city"), cfg.get("live_room")
     room_src = live or raw_room(cfg["user"]) + "room.svg"
     if live:
-        sky = (f"The clock, the calendar and the light follow the day in {city}, from dawn to night, and the window shows the weather there. The cat sleeps at night, wanders about from seven to nine, and then works, plays or naps as it likes. " if city
+        sky = (f"The clock, the calendar and the light follow the day in {city}, from dawn to night, and the window shows the weather there. Lufria, the cat-fox, sleeps at night, wanders about from seven to nine, and then works, plays or naps as the day goes. " if city
                else "The clock, the calendar and the light follow the day. ")
     else:
         sky = (f"The window shows the sky over {city} and is redrawn a few times a day; the clock on the wall shows when. " if city
@@ -78,7 +78,7 @@ def readme(cfg: dict, rev: str, tally: dict) -> str:
     half = "49.5%"
     won = "; ".join(f"{cup['label']} {cup['rank']}, {cup['shown']}" for cup in trophies.cabinet(tally))
     return f"""<p align="center">
-  <a href="https://lufria.tech"><img src="{room_src}" alt="{cfg['full_name']}'s pixel room: a window with the weather, a monitor with the latest commits, a shelf of languages, a framed portrait, and a white cat and fox in a grey scarf who sleeps, plays and works there" width="100%"></a>
+  <a href="https://lufria.tech"><img src="{room_src}" alt="{cfg['full_name']}'s pixel room: a window with the weather, a monitor with the latest commits, a shelf of languages, a framed portrait, and Lufria, a white cat-fox in a red scarf, who sleeps, plays and works there" width="100%"></a>
 </p>
 
 <p align="center"><sub>{sky}The monitor scrolls my latest public commits, each light on the server is a day of contributions, and the shelf has a book for every language I publish in.{credit}</sub></p>

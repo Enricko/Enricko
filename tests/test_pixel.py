@@ -12,7 +12,7 @@ sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "server")]
 import live_room  # noqa: E402
 import render_pixel  # noqa: E402
 from cached import Cached  # noqa: E402
-from pixel import canvas, cards, cat, catlife, data, daylight, font, portrait, room, trophies  # noqa: E402
+from pixel import canvas, cards, catlife, data, daylight, font, lufria, portrait, room, trophies  # noqa: E402
 
 WIB = dt.timezone(dt.timedelta(hours=7))
 CFG = {"user": "me", "city": "Testville", "latitude": 1.0, "longitude": 2.0, "utc_offset": 7}
@@ -241,6 +241,11 @@ class TheCat(unittest.TestCase):
                 self.assertAlmostEqual(day[-1][1], day[0][0] + 24)  # the night ends where the day began
                 self.assertEqual({what for a, b, what in day if b > a and a >= max(7, day[0][0]) and b <= 9}, {"walk"})
                 self.assertTrue(all(b - a >= 3 / 60 - 1e-9 for a, b, _ in day), date)
+                self.assertEqual([what for _, _, what in day[-2:]], ["read", "sleep"])  # a book is the last thing of the day
+                meals = [a for a, _, what in day if what == "eat"]
+                self.assertTrue(any(11.6 < a < 12.6 for a in meals), (date, meals))
+                self.assertTrue(fall - .7 < max(meals) < fall, (date, meals))  # dinner, and nothing after it
+                self.assertLess(len(meals), 9, (date, meals))
                 for hour in (0, 2.5, rise - .1, fall + 1.2, 23.9):
                     self.assertEqual(catlife.doing(date, rise, fall, hour % 24), "sleep", hour)
                 for hour in (max(7, rise + .2), 8, 8.99):
@@ -250,7 +255,7 @@ class TheCat(unittest.TestCase):
         days = [tuple(catlife.plan(date, 5.4, 17.95)) for date in self.DATES]
         self.assertEqual(len(set(days)), len(days))
         self.assertEqual(days[0], tuple(catlife.plan(self.DATES[0], 5.4, 17.95)))
-        self.assertLessEqual({"work", "yarn", "box", "window", "walk"}, {what for day in days for _, _, what in day})
+        self.assertEqual(set(catlife.DOES), {what for day in days for _, _, what in day})
 
     def test_there_is_always_exactly_one_cat(self):
         for date in self.DATES[:6]:
@@ -275,17 +280,41 @@ class TheCat(unittest.TestCase):
             for rule in m.rules:
                 at = [float(p) for p in re.findall(r"([\d.]+)%\{", rule)]
                 self.assertEqual((at, at[0], at[-1]), (sorted(at), 0, 100), rule[:60])
-                if re.match(r"\.(walk|run|ball)x\{", rule):
+                if rule.startswith(".walkx{"):
                     xs = [int(x) for x in re.findall(r"translate\((-?\d+)px", rule)]
                     self.assertTrue(all(27 <= x <= 306 for x in xs), (date, xs))
                     self.assertEqual(xs[0], xs[-1])  # no jump where the loop begins again
 
     def test_poses_are_whole(self):
-        for name, poses, size in (("walk", cat.WALK, (54, 40)), ("front", [cat.SIT, cat.BACK, cat.HAPPY, cat.AWE, cat.TIGHT], (28, 34))):
-            for rows in poses:
-                self.assertEqual(({len(r) for r in rows}, len(rows)), ({size[0]}, size[1]), name)
+        for name, (rows, dx, dy) in lufria.POSES.items():
+            self.assertEqual(len({len(r) for r in rows}), 1, name)
+            self.assertLessEqual(set("".join(rows)), {".", *lufria.INK}, name)
+            self.assertTrue(0 <= dy + len(rows) <= 3 and dx < -8 and dx + len(rows[0]) > 8, name)  # the feet are at (0, 0)
+            whole = lufria._pixels(lufria.POSES[name])
+            self.assertEqual({**lufria._pixels(lufria.part(name, above=-20)), **lufria._pixels(lufria.part(name, below=-20))}, whole, name)
+        shut = {**lufria._pixels(lufria.POSES["stand"]), **lufria._pixels(lufria.changes("stand", "shut"))}
+        self.assertEqual(shut, lufria._pixels(lufria.POSES["shut"]))
+        for name in ("walk0", "walk2", "walk4", "walk6"):  # mirrored, the amber eye is on the left again
+            turned = {**{(-x, y): ch for (x, y), ch in lufria._pixels(lufria.POSES[name]).items()}, **{(-x, y): ch for (x, y), ch in lufria._pixels(lufria.eyes_swapped(name)).items()}}
+            at = [[x for (x, _), ch in turned.items() if ch == eye] for eye in "Ee"]
+            self.assertLess(max(at[0]), min(at[1]), name)
+        for name in ("play", "shy"):  # and so it is on those that look to the left
+            at = [[x for (x, _), ch in lufria._pixels(lufria.turned(name)).items() if ch == eye] for eye in "Ee"]
+            self.assertLess(max(at[0]), min(at[1]), name)
         for color, rows in catlife.MOODS.values():
             self.assertEqual(({len(r) for r in rows}, len(rows)), ({7}, 7))
+        for name, (colors, rows) in catlife.THINGS.items():
+            self.assertEqual((len({len(r) for r in rows}), set("".join(rows)) - {"."} - set(colors)), (1, set()), name)
+
+    def test_the_mouth_is_shut_unless_it_sings_eats_or_is_surprised(self):
+        def is_open(name):
+            red = [sum(ch in "TDRr" for ch in row) for row in lufria.POSES[name].rows]
+            scarf = next(i for i, n in enumerate(red) if n > 5)  # the mouth is in the rows above it
+            return any(red[scarf - 5:scarf - 2])
+        for name in lufria.POSES:
+            if name.startswith(("stand", "shut", "walk", "wave", "edge", "doze", "hi", "play", "meal")):
+                self.assertEqual(is_open(name), name in ("hi1", "hi2", "mealopen"), name)
+        self.assertEqual({kind for kind, name in catlife.SHOWS.items() if name in ("laugh", "gasp", "leap", "hi1", "hi2")}, {"song", "oh"})
 
 
 class Live(unittest.TestCase):
@@ -334,7 +363,7 @@ class Live(unittest.TestCase):
             live_room.STORE.value = {**live_room.STORE.value, "commits": []}
             live_room.picture(dt.datetime(2026, 1, 3, 22, 31, tzinfo=WIB))
             self.assertEqual(len(drawn), 5)
-            catlife.doing = lambda *a: "box"
+            catlife.doing = lambda *a: "game"
             live_room.picture(dt.datetime(2026, 1, 3, 22, 32, tzinfo=WIB))
             self.assertEqual(len(drawn), 6)
         finally:

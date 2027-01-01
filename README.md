@@ -1,8 +1,8 @@
 <p align="center">
-  <a href="https://lufria.tech"><img src="https://lufria.tech/live/room.svg" alt="Enricko Putra Hartono's pixel room: a window with the weather, a monitor with the latest commits, a shelf of languages, a framed portrait, and a white cat and fox in a grey scarf who sleeps, plays and works there" width="100%"></a>
+  <a href="https://lufria.tech"><img src="https://lufria.tech/live/room.svg" alt="Enricko Putra Hartono's pixel room: a window with the weather, a monitor with the latest commits, a shelf of languages, a framed portrait, and Lufria, a white cat-fox in a red scarf, who sleeps, plays and works there" width="100%"></a>
 </p>
 
-<p align="center"><sub>The clock, the calendar and the light follow the day in Yogyakarta, from dawn to night, and the window shows the weather there. The cat sleeps at night, wanders about from seven to nine, and then works, plays or naps as it likes. The monitor scrolls my latest public commits, each light on the server is a day of contributions, and the shelf has a book for every language I publish in. Weather by <a href="https://open-meteo.com/">Open-Meteo</a>.</sub></p>
+<p align="center"><sub>The clock, the calendar and the light follow the day in Yogyakarta, from dawn to night, and the window shows the weather there. Lufria, the cat-fox, sleeps at night, wanders about from seven to nine, and then works, plays or naps as the day goes. The monitor scrolls my latest public commits, each light on the server is a day of contributions, and the shelf has a book for every language I publish in. Weather by <a href="https://open-meteo.com/">Open-Meteo</a>.</sub></p>
 
 <p align="center">
   <a href="https://lufria.tech"><picture><source media="(prefers-color-scheme: dark)" srcset="./pixel/about-dark.svg?v=0609666"><img src="./pixel/about-light.svg?v=0609666" alt="Enricko Putra Hartono, Software engineer, a.k.a. Lufria. I build fast, self-hosted systems in Rust, Go and TypeScript. Open to remote work." width="100%"></picture></a>
