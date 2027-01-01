@@ -37,7 +37,7 @@ MOODS = {  # 7 by 7, what stands in the bubble
     "idea": ("#e0a32e", ["..###..", ".#####.", ".#####.", ".#####.", "..###..", ".......", "..###.."]),
     "bug": ("#3f8a57", ["#.....#", ".#.#.#.", "..###..", "#######", "..###..", ".#####.", "#..#..#"]),
 }
-FACES = {"love": cat.HAPPY, "song": cat.HAPPY, "star": cat.HAPPY, "fish": cat.HAPPY, "oh": cat.AWE, "what": cat.AWE, "idea": cat.AWE}
+FACES = {"love": cat.HAPPY, "song": cat.HAPPY, "star": cat.HAPPY, "fish": cat.HAPPY, "oh": cat.AWE, "what": cat.AWE, "idea": cat.AWE, "hmpf": cat.TIGHT}
 
 
 def plan(date: dt.date, rise: float, fall: float) -> list[tuple[float, float, str]]:
@@ -71,9 +71,9 @@ class Life:
         self.rnd = random.Random(f"the scenes of {date}")
         self.plan = plan(date, day.rise, day.fall)
         # white fur catches whatever light there is, so it is toned more gently
-        fur = {"W": "#faf6f1", "S": "#c9c8de", "O": "#464860", "D": "#5a5f74", "d": "#7d8399", "T": "#74738f", "P": "#eba9a6", "L": "#2c2a3e", "K": "#2a2233", "N": "#3a2a3c", "B": "#f2a3aa"}
+        fur = {"W": "#fcf8f3", "S": "#d0cee2", "O": "#464860", "D": "#5a5f74", "d": "#7d8399", "T": "#74738f", "P": "#f0b0ad", "L": "#4a4260", "K": "#2b2438", "N": "#4a3546", "M": "#85606e", "B": "#f6b0b5"}
         self.fur = {k: day.hue(lambda look, v=v: mul(v, SOFT[look])) for k, v in fur.items()}
-        self.fur |= {"E": "#ffb347", "H": "#ffffff"}
+        self.fur |= {"E": "#ffb347", "e": "#ffd78a", "H": "#ffffff"}
         self.pieces: dict[str, int] = {}
         self.art: dict[tuple[str, ...], str] = {}
 

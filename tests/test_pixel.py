@@ -203,9 +203,18 @@ class TheDay(unittest.TestCase):
         for today, days, row, col in ((dt.date(2027, 1, 1), 31, 0, 5), (dt.date(2027, 2, 28), 28, 4, 0), (dt.date(2028, 2, 29), 29, 4, 2),
                                       (dt.date(2027, 5, 30), 31, 5, 0), (dt.date(2026, 2, 1), 28, 0, 0)):
             page = room.month(today)
-            cells = [page.px[x, y] for y in range(65, 83, 3) for x in range(10, 31, 3) if page.px.get((x, y), "#f6efe0") not in ("#f6efe0", "#cbbf9f")]
+            left, top = room.PAGE_AT[0] + 4, room.PAGE_AT[1] + 10
+            cells = [page.px[x, y] for y in range(top, top + 18, 3) for x in range(left, left + 21, 3) if page.px.get((x, y), "#f6efe0") not in ("#f6efe0", "#cbbf9f")]
             self.assertEqual((len(cells), cells.count("#fff6ea")), (days, 1), today)
-            self.assertEqual(page.px[10 + 3 * col, 65 + 3 * row], "#fff6ea", today)
+            self.assertEqual(page.px[left + 3 * col, top + 3 * row], "#fff6ea", today)
+
+    def test_nothing_on_the_wall_hangs_over_something_else(self):
+        clock, page, frame = ((x, y, x + w, y + h) for (x, y), w, h in ((room.CLOCK_AT, 29, 15), (room.PAGE_AT, 29, 28), (room.FRAME_AT, 33, 35)))
+        for a, b in ((clock, page), (page, frame), (clock, frame)):
+            self.assertTrue(a[2] <= b[0] or b[2] <= a[0] or a[3] <= b[1] or b[3] <= a[1], (a, b))
+        for box in (clock, page, frame):  # below the shelf, above the panelling, left of the monitor
+            self.assertTrue(box[1] >= 36 and box[3] <= 84 and 0 < box[0] and box[2] <= 74, box)
+        ET.fromstring(f"<svg>{room.picture()}</svg>")
 
     def test_a_still_room_stands_still(self):
         scene = {"name": "T", "title": "t", "now": dt.datetime(2026, 1, 2, 9, 30, tzinfo=WIB), "days": [1] * 200, "books": [["Go", 1]], "commits": [],
@@ -272,7 +281,7 @@ class TheCat(unittest.TestCase):
                     self.assertEqual(xs[0], xs[-1])  # no jump where the loop begins again
 
     def test_poses_are_whole(self):
-        for name, poses, size in (("walk", cat.WALK, (54, 40)), ("front", [cat.SIT, cat.BACK, cat.HAPPY, cat.AWE], (28, 34))):
+        for name, poses, size in (("walk", cat.WALK, (54, 40)), ("front", [cat.SIT, cat.BACK, cat.HAPPY, cat.AWE, cat.TIGHT], (28, 34))):
             for rows in poses:
                 self.assertEqual(({len(r) for r in rows}, len(rows)), ({size[0]}, size[1]), name)
         for color, rows in catlife.MOODS.values():

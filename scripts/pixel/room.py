@@ -19,6 +19,7 @@ import math
 import random
 
 from .canvas import Canvas, Motion, document, hexc, mix, mul
+from . import portrait
 from .catlife import Life
 from .daylight import LAND, TONE, Day, sky
 from .font import BODY, MINI, plain, width, wrap
@@ -384,7 +385,7 @@ def shell() -> Canvas:
 
 def shelf(c: Canvas, e: Canvas, books: list[tuple[str, int]]) -> None:
     """Left wall: a book for every language, and the clock."""
-    x0, x1, y = 5, 68, 45
+    x0, x1, y = 5, 68, 32
     c.rect(x0, y, x1 - x0, 3, "#c98f58").rect(x0, y, x1 - x0, 1, "#e0aa72").rect(x0, y + 3, x1 - x0, 1, "#7d4d2c")
     for bx in (x0 + 7, x1 - 10):
         c.rect(bx, y + 4, 3, 1, "#8d5930").rect(bx, y + 5, 2, 2, "#8d5930").rect(bx, y + 7, 1, 1, "#8d5930")
@@ -406,16 +407,34 @@ def shelf(c: Canvas, e: Canvas, books: list[tuple[str, int]]) -> None:
             c.rect(x + 1 + j // 4, y - 1 - j, 4, 1, "#b0584d" if j not in (3, 11) else "#e4d3b0")
 
     # clock
-    qx, qy = 37, 60
+    qx, qy = CLOCK_AT
     c.rrect(qx, qy, 29, 15, "#2c2a33", 1).rect(qx + 1, qy + 14, 27, 1, "#17161c").rect(qx + 2, qy, 25, 1, "#4a4754")
     e.rect(qx + 2, qy + 2, 25, 9, "#1a0f10")
+
+
+# what hangs on the left wall, below the shelf
+CLOCK_AT, PAGE_AT, FRAME_AT = (38, 40), (39, 56), (4, 44)
+
+
+def picture() -> str:
+    """Enricko's profile picture in a frame, in black and white as it is on
+    GitHub. Three of its pixels make one of the room's, so that it stays a picture."""
+    x, y = FRAME_AT
+    w, h = 28, 30  # the part of it that shows, in pixels of the room
+    c = Canvas(W, H)
+    c.rect(x + w // 2 + 2, y - 2, 1, 2, "#d9d3c5")  # the nail
+    c.rect(x + 1, y + h + 4, w + 4, 1, "#2f5a55").rect(x + w + 4, y + 1, 1, h + 3, "#2f5a55")
+    c.rect(x, y, w + 4, h + 4, "#b87c45").rect(x, y, w + 4, 1, "#edbb83").rect(x, y, 1, h + 4, "#d9a066").rect(x, y + h + 3, w + 4, 1, "#7d4d2c").rect(x + w + 3, y, 1, h + 4, "#7d4d2c")
+    c.rect(x + 1, y + 1, w + 2, h + 2, "#f6efe0")
+    art = Canvas(3 * w, 3 * h).sprite(0, 0, [row[7:7 + 3 * w] for row in portrait.ROWS[6:6 + 3 * h]], portrait.PALETTES["ink"])
+    return f'{c.svg()}<g transform="translate({x + 2} {y + 2})scale(.33333)">{art.svg()}</g>'
 
 
 def month(today: dt.date) -> Canvas:
     """The wall calendar: the month as a page of days, Sundays in red and a red
     square on today. Days that are over are pale."""
     c = Canvas(W, H)
-    x, y, w, h = 6, 55, 28, 28
+    (x, y), w, h = PAGE_AT, 28, 28
     c.rect(x, y, w, h, "#f6efe0").rect(x, y, w, 8, "#c8453c").rect(x, y + h - 1, w, 1, "#cbbf9f")
     c.rect(x + w, y + 1, 1, h - 1, "#2f5a55")
     for ring in (x + 6, x + w - 8):
@@ -442,10 +461,11 @@ def live_clock(now) -> str:
     moves it a step at a time, and a negative delay puts it where it should be
     at this moment. The line below the digits fills up once a minute.
     """
+    cx, cy = CLOCK_AT
     # a moment late, as a start right on a minute is rounded down by some browsers
     t = now.hour * 3600 + now.minute * 60 + now.second + now.microsecond / 1e6 + .1
     css, out = [f".lcd,.sec,.blink{{animation:0s step-end -{t:.1f}s infinite}}.day,.date{{animation-delay:-{t:.1f}s}}"], []
-    for name, x, values, each in (("lcd-h", 42, [f"{h:02d}" for h in range(24)], 3600), ("lcd-t", 54, "012345", 600), ("lcd-u", 58, "0123456789", 60)):
+    for name, x, values, each in (("lcd-h", cx + 5, [f"{h:02d}" for h in range(24)], 3600), ("lcd-t", cx + 17, "012345", 600), ("lcd-u", cx + 21, "0123456789", 60)):
         n = len(values)
         strip = Canvas(7, 6 * n)
         for i, value in enumerate(values):
@@ -453,23 +473,24 @@ def live_clock(now) -> str:
         css.append(f".{name}{{animation-name:{name};animation-duration:{n * each}s;animation-timing-function:steps({n})}}"
                    f"@keyframes {name}{{from{{transform:none}}to{{transform:translateY(-{6 * n}px)}}}}")
         # the attribute is for viewers without CSS animation
-        out.append(f'<g class="lcd {name}" transform="translate(0 -{6 * (int(t) // each % n)})">{strip.svg(x, 64)}</g>')
+        out.append(f'<g class="lcd {name}" transform="translate(0 -{6 * (int(t) // each % n)})">{strip.svg(x, cy + 4)}</g>')
     css.append(".sec{animation-name:sec;animation-duration:60s;animation-timing-function:steps(25)}@keyframes sec{from{transform:translateX(-25px)}to{transform:none}}"
                ".blink{animation-name:blink;animation-duration:2s}@keyframes blink{0%{opacity:1}50%,to{opacity:.15}}")
-    return (f'<style>{"".join(css)}</style><clipPath id="lcd"><path d="M42 64h19v5h-19z"/></clipPath><clipPath id="sec"><path d="M39 70h25v1h-25z"/></clipPath>'
-            f'<g clip-path="url(#lcd)">{"".join(out)}</g><g clip-path="url(#sec)"><path class="sec" fill="#b06f2c" d="M39 70h25v1h-25z" transform="translate(-{25 - int(t % 60 / 2.4)} 0)"/></g>'
-            f'<path class="blink" fill="#ffb454" d="M51 65h1v1h-1zM51 67h1v1h-1z"/>')
+    return (f'<style>{"".join(css)}</style><clipPath id="lcd"><path d="M{cx + 5} {cy + 4}h19v5h-19z"/></clipPath><clipPath id="sec"><path d="M{cx + 2} {cy + 10}h25v1h-25z"/></clipPath>'
+            f'<g clip-path="url(#lcd)">{"".join(out)}</g><g clip-path="url(#sec)"><path class="sec" fill="#b06f2c" d="M{cx + 2} {cy + 10}h25v1h-25z" transform="translate(-{25 - int(t % 60 / 2.4)} 0)"/></g>'
+            f'<path class="blink" fill="#ffb454" d="M{cx + 14} {cy + 5}h1v1h-1zM{cx + 14} {cy + 7}h1v1h-1z"/>')
 
 
 def still_clock(m: Motion, now) -> str:
     """The time of the drawing. The digits stand still, and so does the light."""
     c = Canvas(W, H)
     hh, mm = f"{now.hour:02d}", f"{now.minute:02d}"
-    c.text(42, 64, hh, "#ffb454", MINI)
-    c.text(54, 64, mm, "#ffb454", MINI)
+    cx, cy = CLOCK_AT
+    c.text(cx + 5, cy + 4, hh, "#ffb454", MINI)
+    c.text(cx + 17, cy + 4, mm, "#ffb454", MINI)
     colon = Canvas(W, H)
-    colon.dot(51, 65, "#ffb454")
-    colon.dot(51, 67, "#ffb454")
+    colon.dot(cx + 14, cy + 5, "#ffb454")
+    colon.dot(cx + 14, cy + 7, "#ffb454")
     cls = m.add("colon", [(0, "opacity:1"), (50, "opacity:.15"), (100, "opacity:.15")], 2, "step-end")
     t = now.hour * 3600 + now.minute * 60
     return f'<style>.day,.date{{animation-delay:-{t}s;animation-play-state:paused}}</style>{c.svg()}<g class="{cls}">{colon.svg()}</g>'
@@ -765,7 +786,7 @@ def draw(data: dict) -> str:
         out.append(f'<g {day.fade(0, 0, .22, .3, .3, .32, .24, 0)}>{patch.svg()}</g>')
     out.append(f'<g {day.fade(.28, .24, .18, .16, .16, .17, .18, .24)}><path fill="#101425" d="M62 121h146v3h-146zM234 121h70v4h-70zM8 119h30v3h-30zM98 136h48v2h-48zM208 121h26v2h-26z"/></g>')
     out.append(f'<g clip-path="url(#glass)">{view_out(w, data.get("view", "volcano"), m, rnd, day)}</g>')
-    out += [frame.svg(), still.svg(), m.cycle("leaf", [leaf_a.svg(), leaf_b.svg()], [2.4, 1.6]), room.svg(), page, front.svg()]
+    out += [frame.svg(), still.svg(), m.cycle("leaf", [leaf_a.svg(), leaf_b.svg()], [2.4, 1.6]), room.svg(), picture(), page, front.svg()]
 
     # The light in the room: one sheet of color over all that is painted so far,
     # except what is seen through the glass. Multiplied, it dims and tints.

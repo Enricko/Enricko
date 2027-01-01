@@ -1,34 +1,36 @@
 """The one who lives in the room: half cat, half fox, after Enricko's picture.
 
-White fur, a grey scarf, sleepy amber eyes, and a fox's big dark-tipped ears
-and tail. By day it sits on the warm server and watches; at night it sleeps.
-W fur, S shaded fur, O outline, T dark tips, D/d scarf, P ears, L eyelid,
-E eye, K pupil, N nose, H light in the eye, B red cheek.
+White fur, messy hair, a grey scarf, and a fox's dark-tipped ears and tail,
+with big amber eyes and a small smile. Every letter is a pixel:
+W fur, S shaded fur, O outline, T dark tips, D/d scarf, P ears, K eye, E/e its
+amber light, H its shine, L shut eyes, N nose, M mouth, B red cheek.
 """
 
 import math
 
-_HALF = [  # the left half; the right one mirrors it
-    "...TT.........",
-    "...TTO........",
-    "..OTTWO.......",
-    "..OTPWWO......",
-    "..OWPPWWO.....",
-    "..OWPPPWWOOOWO",
-    "..OWPPPWWWWWWW",
-    "..OWWPPWWWWWWW",
-    "...OWWWWWWWWWW",
-    "..OWWWWWWWWWWW",
-    ".OWWWWWWWWWWWW",
-    "OWWWWLLLLLLWWW",
-    ".OWWWWEKKEWWWW",
-    "OWWWWWEKKEWWWW",
-    ".OWWWWSSSSWWNN",
-    "OWWSWWWWWWWWWN",
-    ".OWSWSWWWWWOOW",
-    "..OSWSWWWWWWWW",
-    "...OOSSWWWWWWW",
-    ".....OOSSSWWWW",
+_HEAD = [  # without a face
+    "...OO..................OO...",
+    "..OTTO................OTTO..",
+    "..OTTTO....O..O......OTTTO..",
+    "..OTPTWO..OWOOWO....OWTPTO..",
+    "..OWPPWWOOWWWWWWOOOOWWPPWO..",
+    "..OWPPPWWWWWWSWWWWWWWPPPWO..",
+    "..OWWPPWWWWWSWWWSWWWWPPWWO..",
+    "..OWWWWWWWWSWWWSWSWWWWWWWO..",
+    ".OWWWWWWWSSWWWSWWWSWWWWWWWO.",
+    ".OWWWWWWWWWWWWWWWWWSWWWWWWO.",
+    "OWWWWWWWWWWWWWWWWWWWWWWWWWWO",
+    "OWWWWWWWWWWWWWWWWWWWWWWWWWWO",
+    "OWWWWWWWWWWWWWWWWWWWWWWWWWWO",
+    "OWWWWWWWWWWWWWWWWWWWWWWWWWWO",
+    "OWWWWWWWWWWWWWWWWWWWWWWWWWWO",
+    "OWWWWWWWWWWWWWWWWWWWWWWWWWWO",
+    ".OWWWWWWWWWWWWWWWWWWWWWWWWO.",
+    ".OSWWWWWWWWWWWWWWWWWWWWWWSO.",
+    "..OSSWWWWWWWWWWWWWWWWWWSSO..",
+    "...OOSSSWWWWWWWWWWWWSSSOO...",
+]
+_BODY = [  # the left half; the right one mirrors it
     "...OOODDDDDDDD",
     "..ODDDdDDDDDDD",
     "..ODdDDDDdDDDD",
@@ -44,34 +46,41 @@ _HALF = [  # the left half; the right one mirrors it
     "..OSSWWWOWWWWO",
     "...OOOOOOOOOOO",
 ]
-_FRINGE = {  # row: (column, pixels); hair falls to one side, as in the picture
-    4: [(12, "O")], 5: [(13, "S")], 6: [(12, "S"), (15, "S")], 7: [(11, "S"), (16, "S")], 8: [(9, "S"), (13, "S"), (17, "S")],
-    9: [(7, "S"), (11, "S"), (14, "S"), (19, "S")], 10: [(5, "SS"), (9, "SS"), (15, "S"), (17, "S"), (20, "SS")],
-    11: [(4, "S"), (15, "S"), (23, "S")], 12: [(14, "S"), (24, "S")], 13: [(12, "SS")],
-}
 _SCARF_END = {24: (16, "ODDDDO"), 25: (16, "ODdDDO"), 26: (17, "ODdDDO"), 27: (17, "ODdDDO"), 28: (17, "ODDdDO"), 29: (18, "ODDDO"), 30: (18, "ODDDO"), 31: (19, "OOO")}
+
+_SMILE = (15, ["M..MM..M", ".MM..MM."])
+_EYES = {
+    "open": [".KK.", "KHHK", "KHKK", "KKEK", "KEeK", ".KK."],
+    "shut": ["....", "....", "....", "L..L", ".LL.", "...."],
+    "happy": ["....", "....", ".KK.", "K..K", "K..K", "...."],
+    "awe": [".KK.", "KHHK", "KHHK", "KKKK", "KHeK", ".KK."],
+    "tight": ["....", "K...", ".KK.", ".KK.", "K...", "...."],  # > <, more funny than cross
+}
 
 
 def _put(row: str, x: int, pixels: str) -> str:
-    return row[:x] + pixels + row[x + len(pixels):]
+    return row[:x] + "".join(new if new != "." else old for new, old in zip(pixels, row[x:])) + row[x + len(pixels):]
 
 
-def _sit() -> list[str]:
-    rows = [half + half[::-1] for half in _HALF]
-    for j, marks in _FRINGE.items():
-        for x, pixels in marks:
-            rows[j] = _put(rows[j], x, pixels)
+def _sit(eyes: str, mouth: tuple[int, list[str]] = _SMILE) -> list[str]:
+    """Sitting, seen from the front."""
+    rows = _HEAD + [half + half[::-1] for half in _BODY]
+    for j, pixels in enumerate(_EYES[eyes]):
+        rows[10 + j] = _put(_put(rows[10 + j], 6, pixels), 18, pixels[::-1] if eyes == "tight" else pixels)
+    rows[14] = _put(rows[14], 13, "NN")
+    for j, pixels in enumerate(mouth[1]):
+        rows[mouth[0] + j] = _put(rows[mouth[0] + j], 14 - len(pixels) // 2, pixels)
+    rows[16] = _put(_put(rows[16], 3, "BBB"), 22, "BBB")
     for j, (x, pixels) in _SCARF_END.items():
         rows[j] = _put(rows[j], x, pixels)
     return rows
 
 
-SIT = _sit()
-SIT_BLINK = {  # rows 11 to 13 with the eyes shut
-    11: "OWWWSWWWWWWWWWWSWWWWWWWSWWWO",
-    12: ".OWWWWWWWWWWWWSWWWWWWWWWSWO.",
-    13: "OWWWWLLLLLLWSSWWWLLLLLLWWWWO",
-}
+SIT = _sit("open")
+SIT_BLINK = {j: row for j, row in enumerate(_sit("shut")) if row != SIT[j]}
+HAPPY = _sit("happy", (15, ["M.MMMM.M", ".MBBBBM.", "..MMMM.."]))
+AWE = _sit("awe", (16, [".MM.", ".MM."]))
+TIGHT = _sit("tight", (16, ["MMMM"]))
 
 _TAIL = [
     ".......OO.........",
@@ -114,12 +123,12 @@ SLEEP = [
     "....OWPWO..OWPWO....OOOOWWWWWWWWOOO.......",
     "....OWPPWOOWPPWO..OOWWWWWWWWWWWWWWWOO.....",
     "...OWWWWWWSWWWWWOOWWWWWWWWWWWWWWWWWWWO....",
-    "..OWWWWWSWWWSWWWWDWWWWWWWWWWWWWWWWWWWWO...",
-    "..OWWWSWWWSWWSWWWDDWWWWWWWWWWWWWWWWWWWSO..",
+    "..OWWWWWWSWWSWWWWDWWWWWWWWWWWWWWWWWWWWO...",
+    "..OWWWWWWWWWWSWWWDDWWWWWWWWWWWWWWWWWWWSO..",
     ".OWWWWWWWWWWWWWWWDdDWWWWWWWWWWWWWWWWWWWSO.",
     ".OWWLWWLWWWLWWLWWDDdDWWWWWWWWWWWWWWWWWWSO.",
-    ".OWWWLLWWWWWLLWWDDdDDWWWWWWWWWWWWWWWWWWSSO",
-    "..OWWWWWNNWWWWWWDdDDOOOOOOOOOOWWWWWWWWSSSO",
+    ".OWWWLLWWNNWLLWWDDdDDWWWWWWWWWWWWWWWWWWSSO",
+    "..OBBWWWWWWWWWBBDdDDOOOOOOOOOOWWWWWWWWSSSO",
     "...OWWWWWWWWWWDDDDOOWWWWWWWWWWOOWWWWWWSSSO",
     "...OOOOOOOOOOOOOOTTWWWWWWWWWWWWWOWWWWWSSSO",
     "..OTTTTTTTTTTTTTTWTWWWWWWWWWWWWWWWWWWSSSSO",
@@ -188,42 +197,17 @@ def _walk(step: int) -> list[str]:
 
 def _back() -> list[str]:
     """Sitting, seen from behind: no face, and no end of the scarf."""
-    g = [list(r) for r in SIT]
+    g = [list(r) for r in _sit("open")]
     for j, row in enumerate(g):
         for i, ch in enumerate(row):
-            if j < 20 and (ch in "LEKNPS" or (j > 13 and ch == "O" and 6 < i < 21)):
+            if j < 20 and ch not in "OTW." and not (j > 15 and ch == "S"):
                 row[i] = "W"
             if 23 <= j < 33 and 4 < i < 23 and not (j < 25 and ch in "Dd"):
                 row[i] = "W"
-    for x, y in ((14, 5), (12, 6), (15, 6), (6, 13), *((13, y) for y in range(26, 32))):
-        if g[y][x] == "W":
-            g[y][x] = "S"
-    return ["".join(r) for r in g]
-
-
-def _face(eyes: tuple[str, ...]) -> list[str]:
-    """SIT with other eyes, red cheeks and a mouth that goes up at the ends."""
-    g = [list(r) for r in SIT]
-    for y in range(10, 15):
-        for x0 in (5, 17):
-            for x in range(x0, x0 + 6):
-                if g[y][x] in "LEKS":
-                    g[y][x] = "W"
-    for x0 in (6, 18):
-        for j, row in enumerate(eyes):
-            for i, ch in enumerate(row):
-                if ch != ".":
-                    g[10 + j][x0 + i] = ch
-    for x in (3, 4, 5, 22, 23, 24):
-        g[15][x] = "B"
-    for x in (11, 12, 15, 16):
-        g[16][x] = "W"
-    for x, y in ((13, 16), (14, 16), (12, 17), (15, 17), (11, 16), (16, 16)):
-        g[y][x] = "O"
+    for x, y in ((11, 5), (12, 6), (16, 5), (15, 6), (15, 7), (13, 9), (14, 10), *((13, y) for y in range(26, 32))):
+        g[y][x] = "S"
     return ["".join(r) for r in g]
 
 
 WALK = [_walk(step) for step in range(4)]
 BACK = _back()
-HAPPY = _face(("....", ".KK.", "K..K", "K..K", "...."))
-AWE = _face((".KK.", "KHKK", "KKEK", "KEEK", ".KK."))

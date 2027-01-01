@@ -51,7 +51,7 @@ def draw_room(cfg: dict, store: dict, sky: dict, now: dt.datetime, live: bool = 
     day = daylight.Day(sky["rise"], sky["set"], now.hour + now.minute / 60)
     title = (f"{cfg['full_name']}'s pixel room {daylight.WORDS[day.look]}, with {SKY_WORDS[sky['kind']]}{where} in the window. "
              f"A monitor scrolls the latest public commits, a white cat and fox in a grey scarf {catlife.DOES[catlife.doing(now.date(), day.rise, day.fall, day.hour)]}, "
-             f"and the shelf holds books for {', '.join(b[0] for b in store['books'][:10])}." + ("" if live else f" Redrawn {now:%d %b %Y, %H:%M}."))
+             f"a framed portrait hangs on the wall, and the shelf holds books for {', '.join(b[0] for b in store['books'][:10])}." + ("" if live else f" Redrawn {now:%d %b %Y, %H:%M}."))
     return room.draw({
         "name": cfg["sign"], "title": title, "now": now, "view": cfg.get("view", "volcano"),
         "commits": store["commits"], "books": store["books"], "days": [d["level"] for d in store["days"]],
@@ -78,7 +78,7 @@ def readme(cfg: dict, rev: str, tally: dict) -> str:
     half = "49.5%"
     won = "; ".join(f"{cup['label']} {cup['rank']}, {cup['shown']}" for cup in trophies.cabinet(tally))
     return f"""<p align="center">
-  <a href="https://lufria.tech"><img src="{room_src}" alt="{cfg['full_name']}'s pixel room: a window with the weather, a monitor with the latest commits, a shelf of languages, and a white cat and fox in a grey scarf who sleeps, plays and works there" width="100%"></a>
+  <a href="https://lufria.tech"><img src="{room_src}" alt="{cfg['full_name']}'s pixel room: a window with the weather, a monitor with the latest commits, a shelf of languages, a framed portrait, and a white cat and fox in a grey scarf who sleeps, plays and works there" width="100%"></a>
 </p>
 
 <p align="center"><sub>{sky}The monitor scrolls my latest public commits, each light on the server is a day of contributions, and the shelf has a book for every language I publish in.{credit}</sub></p>
