@@ -168,34 +168,42 @@ def moon_phase(now: dt.datetime) -> float:
     return ((now - known).total_seconds() / 86400 / 29.530588853) % 1
 
 
-def weather(cfg: dict, now: dt.datetime, get=fetch) -> dict | None:
-    """The sky over the configured city now, or None if it can't be had."""
-    if not cfg.get("city"):
-        return without_city(now)
+def forecast(cfg: dict, get=fetch) -> dict | None:
+    """Open-Meteo's answer for the configured city: now, and hour by hour for the next days."""
     lat, lon = cfg.get("latitude"), cfg.get("longitude")
     if lat is None or lon is None:
         found = get(GEOCODE, {"name": cfg["city"], "count": 1, "format": "json"})
         if not found or not found.get("results"):
             return None
         lat, lon = found["results"][0]["latitude"], found["results"][0]["longitude"]
-    res = get(FORECAST, {"latitude": lat, "longitude": lon, "current": "weather_code,is_day",
-                         "daily": "sunrise,sunset", "timezone": "UTC", "past_days": 1, "forecast_days": 2})
+    return get(FORECAST, {"latitude": lat, "longitude": lon, "current": "weather_code", "hourly": "weather_code",
+                          "daily": "sunrise,sunset", "timezone": "UTC", "past_days": 1, "forecast_days": 4})
+
+
+def sky(cfg: dict, res: dict | None, now: dt.datetime) -> dict | None:
+    """The sky at the moment `now` in a forecast, which may be some hours or
+    days old, or None when it says nothing about that moment."""
+    def at(text: str) -> dt.datetime:
+        return dt.datetime.fromisoformat(text).replace(tzinfo=dt.timezone.utc)
+
     try:
-        kind = kind_of(int(res["current"]["weather_code"]))
-        utc = now.astimezone(dt.timezone.utc)
-        edges = {k: [dt.datetime.fromisoformat(t).replace(tzinfo=dt.timezone.utc) for t in res["daily"][k]] for k in ("sunrise", "sunset")}
-        near = dt.timedelta(minutes=40)
-        if any(abs(utc - t) <= near for ts in edges.values() for t in ts):
+        # the hour closest to now, unless the measured one is closer still
+        codes = [*zip(res.get("hourly", {}).get("time", []), res.get("hourly", {}).get("weather_code", [])),
+                 (res["current"]["time"], res["current"]["weather_code"])]
+        time, code = min(reversed(codes), key=lambda tc: abs(now - at(tc[0])))
+        edges = sorted((at(t), part) for key, part in (("sunrise", "day"), ("sunset", "night")) for t in res["daily"][key])
+        if abs(now - at(time)) > dt.timedelta(hours=1) or not edges[0][0] <= now <= edges[-1][0] + dt.timedelta(hours=10):
+            return None
+        part = [part for t, part in edges if t <= now][-1]
+        if any(abs(now - t) <= dt.timedelta(minutes=40) for t, _ in edges):
             part = "golden"
-        else:
-            part = "day" if int(res["current"]["is_day"]) else "night"
-    except (TypeError, KeyError, ValueError, IndexError):
+        return {"kind": kind_of(int(code)), "part": part, "city": cfg["city"]}
+    except (TypeError, KeyError, ValueError, IndexError, AttributeError):
         return None
-    return {"kind": kind, "part": part, "city": cfg["city"]}
 
 
 def without_city(now: dt.datetime) -> dict:
-    """No city set: a clear sky that only follows the clock."""
+    """No city set, or no forecast at all: a clear sky that only follows the clock."""
     h = now.hour + now.minute / 60
     part = "golden" if 5.2 <= h < 6.4 or 17.2 <= h < 18.4 else "day" if 6.4 <= h < 17.2 else "night"
     return {"kind": "clear", "part": part, "city": ""}

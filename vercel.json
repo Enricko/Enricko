@@ -1,11 +1,17 @@
 {
+  "framework": null,
   "functions": {
     "api/cards.py": {
       "includeFiles": "{scripts,server,fonts,data}/**",
       "maxDuration": 15
+    },
+    "api/room.py": {
+      "includeFiles": "{scripts/**,server/**,data/**,pixel.config.json}",
+      "maxDuration": 15
     }
   },
   "rewrites": [
+    { "source": "/live/room.svg", "destination": "/api/room" },
     { "source": "/live/:file", "destination": "/api/cards?file=:file" }
   ]
 }

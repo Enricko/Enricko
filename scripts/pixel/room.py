@@ -3,8 +3,11 @@
 A corner of a house with a view: the window shows the sky over a city, the
 monitor scrolls the latest public commits, the lights on the server cabinet
 are the last 20 weeks of contributions, and there is a book for every
-language. The clock and the calendar show when the room was last redrawn,
-because a README picture cannot know what time it is while someone looks.
+language.
+
+A README picture cannot know what time it is while someone looks. So the room
+kept on the `room` branch shows when it was drawn, and the one that
+server/live_room.py draws for each visitor is given a clock that runs.
 """
 
 from __future__ import annotations
@@ -426,7 +429,36 @@ def shelf(c: Canvas, e: Canvas, books: list[tuple[str, int]], now) -> None:
     e.rect(qx + 2, qy + 2, 25, 9, "#1a0f10")
 
 
+CLOCK = "<!--clock-->"  # where draw() leaves room for live_clock()
+
+
+def live_clock(now) -> str:
+    """Digits that go on from `now` for as long as someone looks.
+
+    Each one is a strip of all its values behind a window one digit high. CSS
+    moves it a step at a time, and a negative delay puts it where it should be
+    at this moment. The line below the digits fills up once a minute.
+    """
+    t = now.hour * 3600 + now.minute * 60 + now.second + now.microsecond / 1e6
+    css, out = [f".lcd,.sec,.blink{{animation:0s step-end -{t:.1f}s infinite}}"], []
+    for name, x, values, each in (("lcd-h", 42, [f"{h:02d}" for h in range(24)], 3600), ("lcd-t", 54, "012345", 600), ("lcd-u", 58, "0123456789", 60)):
+        n = len(values)
+        strip = Canvas(7, 6 * n)
+        for i, value in enumerate(values):
+            strip.text(0, 6 * i, value, "#ffb454", MINI)
+        css.append(f".{name}{{animation-name:{name};animation-duration:{n * each}s;animation-timing-function:steps({n})}}"
+                   f"@keyframes {name}{{from{{transform:none}}to{{transform:translateY(-{6 * n}px)}}}}")
+        # the attribute is for viewers without CSS animation
+        out.append(f'<g class="lcd {name}" transform="translate(0 -{6 * (int(t) // each % n)})">{strip.svg(x, 64)}</g>')
+    css.append(".sec{animation-name:sec;animation-duration:60s;animation-timing-function:steps(25)}@keyframes sec{from{transform:translateX(-25px)}to{transform:none}}"
+               ".blink{animation-name:blink;animation-duration:2s}@keyframes blink{0%{opacity:1}50%,to{opacity:.15}}")
+    return (f'<style>{"".join(css)}</style><clipPath id="lcd"><path d="M42 64h19v5h-19z"/></clipPath><clipPath id="sec"><path d="M39 70h25v1h-25z"/></clipPath>'
+            f'<g clip-path="url(#lcd)">{"".join(out)}</g><g clip-path="url(#sec)"><path class="sec" fill="#b06f2c" d="M39 70h25v1h-25z" transform="translate(-{25 - int(t % 60 / 2.4)} 0)"/></g>'
+            f'<path class="blink" fill="#ffb454" d="M51 65h1v1h-1zM51 67h1v1h-1z"/>')
+
+
 def clock_digits(m: Motion, now) -> str:
+    """The time of the drawing, standing still."""
     c = Canvas(W, H)
     hh, mm = f"{now.hour:02d}", f"{now.minute:02d}"
     c.text(42, 64, hh, "#ffb454", MINI)
@@ -787,7 +819,7 @@ def draw(data: dict) -> str:
         cls = m.add("flash", [(0, "opacity:0"), (61, "opacity:.2"), (62.5, "opacity:0"), (64, "opacity:.14"), (66, "opacity:0"), (100, "opacity:0")], 8, "step-end")
         out.append(f'<rect class="{cls}" width="{W}" height="{H}" fill="#cfe0ff" opacity="0"/>')
     out += [still.svg(), m.cycle("leaf", [leaf_a.svg(), leaf_b.svg()], [2.4, 1.6]), room.svg(), e.svg()]
-    out += [clock_digits(m, now), sign, commit_log(data["commits"], m, rnd), lights(data["days"], m, rnd)]
+    out += [CLOCK if data.get("live") else clock_digits(m, now), sign, commit_log(data["commits"], m, rnd), lights(data["days"], m, rnd)]
     if lamp_on:
         cone = "".join(f"M{191 - j} {70 + j}h{12 + j}v1h-{12 + j}z" for j in range(20))
         out.append(f'<path fill="#ffd98a" opacity=".17" d="{cone}"/><rect x="166" y="91" width="39" height="1" fill="#ffe3a3" opacity=".6"/>')

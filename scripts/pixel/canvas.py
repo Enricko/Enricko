@@ -203,7 +203,7 @@ class Motion:
         return "".join(out)
 
     def css(self) -> str:
-        return "".join(self.rules) + "@media (prefers-reduced-motion:reduce){*{animation:none!important}}"
+        return "".join(self.rules) + "@media (prefers-reduced-motion:reduce){:not(.lcd){animation:none!important}}"
 
 
 def document(w: int, h: int, body: str, motion: Motion | None, title: str) -> str:

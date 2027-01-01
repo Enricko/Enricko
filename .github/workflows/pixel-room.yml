@@ -1,15 +1,20 @@
 name: Redraw the pixel room
 
-# Every 3 hours: the sky over the city in pixel.config.json, the latest public
-# commits and the newest contributions. The drawing goes to the `room` branch
-# as one commit that replaces the last, so main keeps a readable history.
+# The latest public commits, the newest contributions and the weather forecast
+# for the room, as data.json, and the room drawn from them, as room.svg. Both go
+# to the `room` branch as one commit that replaces the last, so main keeps a
+# readable history.
 #
-# GitHub starts scheduled runs late, now and then by hours. So this looks every
-# hour and draws only when the last room is nearly 3 hours old. The clock in
-# the room shows when it was drawn.
+# server/live_room.py draws the room for each visitor from data.json. room.svg
+# is what shows when that can't be had; its clock shows when it was drawn.
+#
+# GitHub starts scheduled runs when it has room for them and leaves out many:
+# of 20 hourly ones on 1 January 2027 it started 2. So this asks three times an
+# hour and draws when the last room is nearly an hour old. The live clock and
+# sky don't depend on it.
 on:
   schedule:
-    - cron: "13 * * * *"
+    - cron: "7,27,47 * * * *"
   workflow_dispatch:
   push:
     branches: [main]
@@ -35,7 +40,7 @@ jobs:
           drawn=$(gh api "repos/$GITHUB_REPOSITORY/commits/room" --jq .commit.committer.date 2>/dev/null) || drawn=1970-01-01
           age=$(( ($(date +%s) - $(date -d "$drawn" +%s)) / 60 ))
           echo "The last room is $age minutes old."
-          if [ "$GITHUB_EVENT_NAME" != schedule ] || [ "$age" -ge 150 ]; then echo "yes=1" >> "$GITHUB_OUTPUT"; fi
+          if [ "$GITHUB_EVENT_NAME" != schedule ] || [ "$age" -ge 50 ]; then echo "yes=1" >> "$GITHUB_OUTPUT"; fi
 
       - uses: actions/checkout@v4
         if: steps.due.outputs.yes
@@ -49,9 +54,11 @@ jobs:
         run: |
           if [ ! -f out/room.svg ]; then echo "Nothing new was drawn."; exit 0; fi
           cd out
+          # nothing for Vercel to build on this branch
+          echo '{"git":{"deploymentEnabled":false}}' > vercel.json
           git init -q -b room
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add room.svg
+          git add room.svg data.json vercel.json
           git commit -qm "The room, redrawn"
           git push -qf "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" room

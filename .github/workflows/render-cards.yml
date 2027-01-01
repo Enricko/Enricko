@@ -2,7 +2,7 @@ name: Render README cards
 
 # Redraws the cards in pixel/ and README.md every night (00:17 WIB) with fresh
 # contribution and repository data, and commits whatever changed. The room at
-# the top is drawn every 3 hours by pixel-room.yml.
+# the top is drawn by server/live_room.py and pixel-room.yml.
 on:
   schedule:
     - cron: "17 17 * * *" # 17:17 UTC daily = 00:17 WIB

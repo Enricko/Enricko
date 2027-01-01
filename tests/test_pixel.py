@@ -6,7 +6,11 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+ROOT = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "server")]
+import live_room  # noqa: E402
+import render_pixel  # noqa: E402
+from cached import Cached  # noqa: E402
 from pixel import cards, data, font, portrait, room, trophies  # noqa: E402
 
 WIB = dt.timezone(dt.timedelta(hours=7))
@@ -47,9 +51,11 @@ class Commits(unittest.TestCase):
 
 
 class Weather(unittest.TestCase):
-    def reply(self, code, is_day):
-        return lambda *a, **k: {"current": {"weather_code": code, "is_day": is_day},
-                                "daily": {"sunrise": ["2026-01-01T22:30", "2026-01-02T22:30"], "sunset": ["2026-01-02T11:00", "2026-01-03T11:00"]}}
+    def reply(self, code, at="2026-01-02T05:00"):
+        """Measured at `at`, with rain forecast for every hour of 2 and 3 January (UTC)."""
+        return {"current": {"time": at, "weather_code": code},
+                "hourly": {"time": [f"2026-01-0{d}T{h:02d}:00" for d in (2, 3) for h in range(24)], "weather_code": [61] * 48},
+                "daily": {"sunrise": ["2026-01-01T22:30", "2026-01-02T22:30"], "sunset": ["2026-01-02T11:00", "2026-01-03T11:00"]}}
 
     def test_kinds(self):
         for code, kind in ((0, "clear"), (2, "partly"), (3, "cloudy"), (45, "fog"), (55, "rain"), (67, "rain"), (75, "snow"), (82, "rain"), (86, "snow"), (95, "storm"), (99, "storm")):
@@ -59,14 +65,20 @@ class Weather(unittest.TestCase):
         noon = dt.datetime(2026, 1, 2, 12, 0, tzinfo=WIB)
         dusk = dt.datetime(2026, 1, 2, 18, 20, tzinfo=WIB)  # 20 minutes after sunset
         late = dt.datetime(2026, 1, 2, 23, 0, tzinfo=WIB)
-        self.assertEqual(data.weather(CFG, noon, self.reply(3, 1))["part"], "day")
-        self.assertEqual(data.weather(CFG, dusk, self.reply(0, 0))["part"], "golden")
-        self.assertEqual(data.weather(CFG, late, self.reply(61, 0)), {"kind": "rain", "part": "night", "city": "Testville"})
+        self.assertEqual(data.sky(CFG, self.reply(3), noon), {"kind": "cloudy", "part": "day", "city": "Testville"})
+        self.assertEqual(data.sky(CFG, self.reply(0), dusk)["part"], "golden")
+        self.assertEqual(data.sky(CFG, self.reply(0), late), {"kind": "rain", "part": "night", "city": "Testville"})
+
+    def test_an_old_forecast_still_knows_the_hour(self):
+        old = self.reply(0, "2026-01-02T00:00")
+        for day, hour, part in ((3, 5, "golden"), (3, 9, "day"), (3, 17, "day"), (3, 20, "night"), (4, 2, "night")):
+            self.assertEqual(data.sky(CFG, old, dt.datetime(2026, 1, day, hour, 15, tzinfo=WIB)), {"kind": "rain", "part": part, "city": "Testville"}, (day, hour))
+        self.assertIsNone(data.sky(CFG, old, dt.datetime(2026, 1, 9, 12, tzinfo=WIB)))
 
     def test_no_answer_is_no_weather(self):
         now = dt.datetime(2026, 1, 2, 12, 0, tzinfo=WIB)
-        for bad in (None, {}, {"error": True}, {"current": {}}):
-            self.assertIsNone(data.weather(CFG, now, lambda *a, bad=bad, **k: bad))
+        for bad in (None, {}, {"error": True}, {"current": {}}, {**self.reply(3), "daily": {}}, []):
+            self.assertIsNone(data.sky(CFG, bad, now))
 
     def test_moon(self):
         full = dt.datetime(2024, 1, 25, 17, 54, tzinfo=dt.timezone.utc)
@@ -135,6 +147,67 @@ class Drawing(unittest.TestCase):
         for part, kind in room.SKY:
             for view in ("volcano", "city"):
                 ET.fromstring(room.draw({**base, "view": view, "weather": {"kind": kind, "part": part, "moon": 0.2}}))
+
+
+class Live(unittest.TestCase):
+    def setUp(self):
+        self.was = live_room.STORE, live_room.WEATHER
+        live_room._drawn = None
+        live_room.STORE = Cached(lambda: None, 600, initial=data.load())
+        live_room.WEATHER = Cached(lambda: None, 600)
+
+    def tearDown(self):
+        live_room.STORE, live_room.WEATHER = self.was
+
+    def test_the_clock_starts_at_the_moment_it_is_sent(self):
+        """Works out each digit the way a browser does, at the start and later on."""
+        import re
+        now = dt.datetime(2026, 1, 2, 21, 3, 20, tzinfo=WIB)
+        svg = room.live_clock(now)
+        begun = float(re.search(r"step-end -([\d.]+)s", svg)[1])
+        strips = {n: (int(d), int(s), int(px)) for n, d, s, px in
+                  re.findall(r"animation-name:(lcd-\w);animation-duration:(\d+)s;animation-timing-function:steps\((\d+)\)\}@keyframes lcd-\w\{from\{transform:none\}to\{transform:translateY\(-(\d+)px\)", svg)}
+        for later in (0, 39, 40, 41, 640, 3400, 10600, 86400, 200000):
+            at = now + dt.timedelta(seconds=later)
+            row = {n: int((begun + later) % d / d * s) for n, (d, s, _) in strips.items()}
+            self.assertEqual((row["lcd-h"], row["lcd-t"], row["lcd-u"]), (at.hour, at.minute // 10, at.minute % 10), at)
+        for n, (_, s, px) in strips.items():
+            self.assertEqual(px, 6 * s, n)
+            still = int(re.search(rf'class="lcd {n}" transform="translate\(0 -(\d+)\)"', svg)[1])
+            self.assertEqual(still, 6 * {"lcd-h": 21, "lcd-t": 0, "lcd-u": 3}[n])
+
+    def test_a_room_without_any_answer(self):
+        now = dt.datetime(2026, 1, 2, 12, 0, tzinfo=WIB)
+        svg = live_room.picture(now)
+        ET.fromstring(svg)
+        self.assertNotIn(room.CLOCK, svg)
+        self.assertIn("step-end -43200.0s", svg)
+
+    def test_drawn_again_only_when_something_changed(self):
+        drawn = []
+        was, render_pixel.draw_room = render_pixel.draw_room, lambda *a, **k: drawn.append(1) or f"<svg>{room.CLOCK}</svg>"
+        try:
+            for hour, minute, times in ((12, 0, 1), (12, 1, 1), (22, 0, 2), (22, 30, 2)):
+                live_room.picture(dt.datetime(2026, 1, 2, hour, minute, tzinfo=WIB))
+                self.assertEqual(len(drawn), times, (hour, minute))
+            live_room.picture(dt.datetime(2026, 1, 3, 22, 30, tzinfo=WIB))
+            self.assertEqual(len(drawn), 3)
+        finally:
+            render_pixel.draw_room = was
+
+    def test_half_an_answer_is_not_used(self):
+        was, live_room.quick = live_room.quick, lambda *a, **k: {"commits": [], "books": [["Go", 1]]}
+        try:
+            self.assertIsNone(live_room.fetch_store())
+        finally:
+            live_room.quick = was
+
+    def test_readme_follows_the_setting(self):
+        cfg, tally = data.config(), {"repos": 1}
+        here = "https://example.test/live/room.svg"
+        self.assertIn(f'src="{here}"', render_pixel.readme({**cfg, "live_room": here}, "1", tally))
+        still = render_pixel.readme({**cfg, "live_room": ""}, "1", tally)
+        self.assertIn(render_pixel.raw_room(cfg["user"]) + "room.svg", still)
 
 
 if __name__ == "__main__":

@@ -7,14 +7,17 @@
 Only the Python standard library is needed. Settings are in pixel.config.json.
 
 The cards change once a day and are committed to pixel/ on the main branch.
-The room changes every 3 hours, so its workflow keeps it on a branch of its own
-(`room`, always a single commit) and the main history stays readable.
+The room changes all day, so its workflow keeps it on a branch of its own
+(`room`, always a single commit) and the main history stays readable. Beside it
+goes data.json, from which server/live_room.py draws the room for each visitor.
+README.md shows that one when `live_room` in pixel.config.json has its address.
 """
 
 from __future__ import annotations
 
 import argparse
 import datetime as dt
+import json
 import sys
 from pathlib import Path
 
@@ -38,28 +41,38 @@ FOOTER = """<p align="center">
 </p>"""
 
 
-def draw_room(cfg: dict, store: dict, sky: dict, now: dt.datetime) -> str:
+def raw_room(user: str) -> str:
+    """Where the files of the `room` branch can be fetched."""
+    return f"https://raw.githubusercontent.com/{user}/{user}/room/"
+
+
+def draw_room(cfg: dict, store: dict, sky: dict, now: dt.datetime, live: bool = False) -> str:
+    """The room as an SVG. A live one has room.CLOCK where its clock has to go."""
     where = f" over {cfg['city']}" if cfg.get("city") else ""
     title = (f"{cfg['full_name']}'s pixel room {PART_WORDS[sky['part']]}, with {SKY_WORDS[sky['kind']]}{where} in the window. "
              "A monitor scrolls the latest public commits, a white cat and fox in a grey scarf rests on the server, "
-             f"and the shelf holds books for {', '.join(b[0] for b in store['books'][:10])}. Redrawn {now:%d %b %Y, %H:%M}.")
+             f"and the shelf holds books for {', '.join(b[0] for b in store['books'][:10])}." + ("" if live else f" Redrawn {now:%d %b %Y, %H:%M}."))
     return room.draw({
         "name": cfg["sign"], "title": title, "now": now, "view": cfg.get("view", "volcano"),
         "commits": store["commits"], "books": store["books"], "days": [d["level"] for d in store["days"]],
-        "weather": {**sky, "moon": data.moon_phase(now)},
+        "weather": {**sky, "moon": data.moon_phase(now)}, "live": live,
     })
 
 
-def readme(cfg: dict, rev: str, room_src: str, tally: dict) -> str:
+def readme(cfg: dict, rev: str, tally: dict) -> str:
     def card(name: str, alt: str, href: str = "", width: str = "100%") -> str:
         img = (f'<picture><source media="(prefers-color-scheme: dark)" srcset="./pixel/{name}-dark.svg?v={rev}">'
                f'<img src="./pixel/{name}-light.svg?v={rev}" alt="{alt}" width="{width}"></picture>')
         return f'<a href="{href}">{img}</a>' if href else img
 
     p, user = cfg["projects"], f"https://github.com/{cfg['user']}"
-    city = cfg.get("city")
-    sky = (f"The window shows the sky over {city} and is redrawn every 3 hours; the clock on the wall shows when. " if city
-           else "The clock on the wall shows when the room was last redrawn. ")
+    city, live = cfg.get("city"), cfg.get("live_room")
+    room_src = live or raw_room(cfg["user"]) + "room.svg"
+    if live:
+        sky = f"The clock runs on {city} time, and the window shows the sky there when you opened this page. " if city else "The clock is running. "
+    else:
+        sky = (f"The window shows the sky over {city} and is redrawn a few times a day; the clock on the wall shows when. " if city
+               else "The clock on the wall shows when the room was last redrawn. ")
     credit = ' Weather by <a href="https://open-meteo.com/">Open-Meteo</a>.' if city else ""
     half = "49.5%"
     won = "; ".join(f"{cup['label']} {cup['rank']}, {cup['shown']}" for cup in trophies.cabinet(tally))
@@ -115,12 +128,14 @@ def main() -> int:
         return 1
 
     if args.room:
-        sky = data.weather(cfg, now)
+        store["forecast"] = data.forecast(cfg) if cfg.get("city") else None
+        sky = data.sky(cfg, store["forecast"], now) if cfg.get("city") else data.without_city(now)
         if sky is None:
             # The last drawing stays up, and its clock still tells how old it is.
             print("the weather can't be had right now: the last room stays", file=sys.stderr)
             return 0
         args.room.mkdir(parents=True, exist_ok=True)
+        (args.room / "data.json").write_text(json.dumps(store, separators=(",", ":"), ensure_ascii=False) + "\n")
         (args.room / "room.svg").write_text(draw_room(cfg, store, sky, now))
         print(f"room.svg: {sky['kind']}, {sky['part']}")
         return 0
@@ -131,8 +146,7 @@ def main() -> int:
     for name in cards.CARDS:
         for theme in cards.THEMES:
             (OUT / f"{name}-{theme}.svg").write_text(cards.draw(name, theme, cfg, store))
-    user = cfg["user"]
-    (ROOT / "README.md").write_text(readme(cfg, args.rev, f"https://raw.githubusercontent.com/{user}/{user}/room/room.svg", store["tally"]))
+    (ROOT / "README.md").write_text(readme(cfg, args.rev, store["tally"]))
     print(f"README.md and {2 * len(cards.CARDS)} cards")
     return 0
 

@@ -1,3 +1,27 @@
+# The live room
+
+`server/live_room.py` draws the pixel room at the top of the profile for each
+visitor: the clock runs on the time of the city in `pixel.config.json`, and the
+window shows the sky there at that moment.
+
+| Part | Comes from | Fresh to within |
+|---|---|---|
+| clock, calendar | the moment the picture is sent; CSS moves the digits on | a second or two |
+| window | Open-Meteo, else the forecast saved in `data.json` | 10 min |
+| commits, lights, books | `data.json` on the `room` branch, left there by `pixel-room.yml` | whenever GitHub last ran it |
+
+If the drawing fails, the visitor is sent to the last `room.svg` on the `room`
+branch. Nothing secret is needed.
+
+1. On Vercel: **Add New → Project**, import `Enricko/Enricko`, leave every
+   setting as it is, **Deploy**. `vercel.json` does the rest.
+2. Check `https://<your-project>.vercel.app/live/room.svg`.
+3. Put that address in `live_room` in `pixel.config.json` and run
+   `python3 scripts/render_pixel.py`, which writes it into `README.md`. Leave
+   `live_room` empty to go back to the drawing on the `room` branch.
+
+Locally: `python3 server/live_room.py`, then http://127.0.0.1:8788/live/room.svg
+
 # Live cards
 
 `server/cards.py` draws a profile card on every request, so the profile shows
