@@ -197,7 +197,9 @@ def sky(cfg: dict, res: dict | None, now: dt.datetime) -> dict | None:
         part = [part for t, part in edges if t <= now][-1]
         if any(abs(now - t) <= dt.timedelta(minutes=40) for t, _ in edges):
             part = "golden"
-        return {"kind": kind_of(int(code)), "part": part, "city": cfg["city"]}
+        local = [(t.astimezone(now.tzinfo), part) for t, part in edges]
+        sun = {part: t.hour + t.minute / 60 for t, part in local if t.date() == now.date()}
+        return {"kind": kind_of(int(code)), "part": part, "city": cfg["city"], "rise": sun.get("day", 6.0), "set": sun.get("night", 18.0)}
     except (TypeError, KeyError, ValueError, IndexError, AttributeError):
         return None
 
@@ -206,7 +208,7 @@ def without_city(now: dt.datetime) -> dict:
     """No city set, or no forecast at all: a clear sky that only follows the clock."""
     h = now.hour + now.minute / 60
     part = "golden" if 5.2 <= h < 6.4 or 17.2 <= h < 18.4 else "day" if 6.4 <= h < 17.2 else "night"
-    return {"kind": "clear", "part": part, "city": ""}
+    return {"kind": "clear", "part": part, "city": "", "rise": 5.8, "set": 17.8}
 
 
 # --------------------------------------------------------------- together ----

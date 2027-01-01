@@ -7,16 +7,20 @@ language.
 
 A README picture cannot know what time it is while someone looks. So the room
 kept on the `room` branch shows when it was drawn, and the one that
-server/live_room.py draws for each visitor is given a clock that runs.
+server/live_room.py draws for each visitor is given the time, from which the
+clock, the calendar and the light of the day (see daylight.py) run on.
 """
 
 from __future__ import annotations
 
+import calendar
+import datetime as dt
 import math
 import random
 
 from . import cat
-from .canvas import Canvas, Motion, document, mix, mul
+from .canvas import Canvas, Motion, document, hexc, mix, mul
+from .daylight import LAND, SOFT, TONE, Day, sky
 from .font import BODY, MINI, plain, width, wrap
 
 W, H = 320, 152
@@ -36,33 +40,8 @@ GREEN, GLINT = "#4ade80", "#9ff5bf"
 FUR = {"W": "#faf6f1", "S": "#c9c8de", "O": "#464860", "D": "#5a5f74", "d": "#7d8399", "T": "#74738f",
        "P": "#eba9a6", "L": "#2c2a3e", "E": "#ffb347", "K": "#2a2233", "N": "#3a2a3c"}
 
-# How the room's own colors change with the light outside.
-TONE = {"day": (1, 1, 1), "golden": (1.0, 0.82, 0.74), "night": (0.44, 0.47, 0.66)}
+# How much the weather takes from the light in the room by day.
 GREY = {"cloudy": 0.93, "fog": 0.92, "rain": 0.84, "storm": 0.72, "snow": 0.95}
-
-SKY = {  # top to horizon
-    ("day", "clear"): ["#5db4ea", "#7cc6f0", "#9dd7f4", "#c3e8f7"],
-    ("day", "partly"): ["#6fb6e2", "#8cc6e8", "#a9d5ee", "#c9e5f3"],
-    ("day", "cloudy"): ["#9fb2c0", "#aebfca", "#bccad3", "#cbd6dc"],
-    ("day", "fog"): ["#c3cccf", "#cbd3d5", "#d3dadb", "#dbe0e0"],
-    ("day", "rain"): ["#71879a", "#7f94a5", "#8fa2b0", "#9fb0bb"],
-    ("day", "storm"): ["#414b60", "#4e596e", "#5c687c", "#6c788a"],
-    ("day", "snow"): ["#b3c1ce", "#bfccd7", "#ccd7df", "#dae2e8"],
-    ("golden", "clear"): ["#6a5f9e", "#b56f97", "#ee8d72", "#fbc274"],
-    ("golden", "partly"): ["#6f6799", "#ab7391", "#dd8a74", "#efb67c"],
-    ("golden", "cloudy"): ["#7b7c94", "#92868f", "#ab938b", "#c1a28a"],
-    ("golden", "fog"): ["#a99fa5", "#b6a8a6", "#c3b2a8", "#cfbdab"],
-    ("golden", "rain"): ["#565f78", "#656a7f", "#777686", "#89838a"],
-    ("golden", "storm"): ["#363a52", "#44455b", "#545164", "#655e6b"],
-    ("golden", "snow"): ["#9793ab", "#a9a0af", "#bbafb4", "#ccbfb9"],
-    ("night", "clear"): ["#0c1433", "#121d45", "#1a2957", "#243767"],
-    ("night", "partly"): ["#111936", "#182344", "#202e54", "#2a3a62"],
-    ("night", "cloudy"): ["#1b2238", "#222a42", "#29324c", "#313b56"],
-    ("night", "fog"): ["#2b3345", "#323b4d", "#3a4355", "#424c5d"],
-    ("night", "rain"): ["#111a2b", "#172234", "#1e2a3e", "#263348"],
-    ("night", "storm"): ["#0c1120", "#121829", "#192032", "#21293c"],
-    ("night", "snow"): ["#2a3450", "#333e5b", "#3d4966", "#485471"],
-}
 HAZE = {"clear": 0.0, "partly": 0.08, "cloudy": 0.25, "fog": 0.72, "rain": 0.42, "storm": 0.35, "snow": 0.4}
 
 # the glass of the window
@@ -120,15 +99,14 @@ def palm(x: int, y: int, h: int, trunk: str, leaf: str, sway: int) -> Canvas:
     return c
 
 
-def landscape(part: str, kind: str, view: str) -> tuple[Canvas, Canvas]:
-    """What stands outside: a volcano and roofs, or a row of towers."""
-    c, lit = Canvas(W, H), Canvas(W, H)
-    horizon = SKY[part, kind][3]
+def landscape(kind: str, view: str, day: Day) -> tuple[Canvas, list[Canvas]]:
+    """What stands outside: a volcano and roofs, or a row of towers. Then the
+    windows with a light on, in three groups that keep different hours."""
+    c, lit = Canvas(W, H), [Canvas(W, H) for _ in range(3)]
     haze = HAZE[kind]
-    tone = {"day": (1, 1, 1), "golden": (0.86, 0.62, 0.62), "night": (0.24, 0.29, 0.46)}[part]
 
     def far(color: str, depth: float) -> str:
-        return mix(mul(color, tone), horizon, min(0.94, depth + haze * (0.55 + depth)))
+        return day.hue(lambda look: mix(mul(color, LAND[look]), sky(kind, look)[3], min(0.94, depth + haze * (0.55 + depth))))
 
     bottom = GY + GH
     rnd = random.Random(7)
@@ -165,7 +143,8 @@ def landscape(part: str, kind: str, view: str) -> tuple[Canvas, Canvas]:
             c.rect(x + 5 + j, y - 4 - j, max(2, w - 10 - 2 * j), 1, roof)
         c.rect(x + w // 2, y - 7, w // 2 - 4, 3, shade) if w > 15 else None
         for wx in range(x + 4, x + w - 4, 5):
-            (lit if part == "night" else c).rect(wx, y + 3, 2, 3, "#ffd27a" if part == "night" else far("#6b5a55", 0))
+            c.rect(wx, y + 3, 2, 3, far("#6b5a55", 0))
+            lit[(x + wx) % 3].rect(wx, y + 3, 2, 3, "#ffd27a")
     bush = far("#3f7d57", 0)
     for x in range(GX, GX + GW):
         h = 4 + 2 * math.sin(x / 3.3) + 1.5 * math.sin(x / 7.7 + 2)
@@ -173,25 +152,25 @@ def landscape(part: str, kind: str, view: str) -> tuple[Canvas, Canvas]:
     return c, lit
 
 
-def view_out(w: dict, view: str, m: Motion, rnd: random.Random) -> str:
+def view_out(w: dict, view: str, m: Motion, rnd: random.Random, day: Day) -> str:
     """Everything behind the glass, in the order it stands."""
-    part, kind = w["part"], w["kind"]
+    kind = w["kind"]
     out = []
-    sky = Canvas(W, H)
-    bands = SKY[part, kind]
+    air = Canvas(W, H)
+    bands = [day.hue(lambda look, i=i: sky(kind, look)[i]) for i in range(4)]
     hs = [18, 14, 13, GH - 45]
     y = GY
-    for color, h in zip(bands, hs):
-        sky.rect(GX, y, GW, h, color)
+    for i, h in enumerate(hs):
+        air.rect(GX, y, GW, h, bands[i])
         y += h
-        if color is not bands[-1]:  # a dithered row softens the step
+        if i < 3:  # a dithered row softens the step
             for x in range(GX, GX + GW, 2):
-                sky.dot(x, y - 1, bands[bands.index(color) + 1])
-                sky.dot(x + 1, y - 3, bands[bands.index(color) + 1])
-    out.append(sky.svg())
+                air.dot(x, y - 1, bands[i + 1])
+                air.dot(x + 1, y - 3, bands[i + 1])
+    out.append(air.svg())
 
-    open_sky = kind in ("clear", "partly")
-    if part == "night" and open_sky:
+    if kind in ("clear", "partly"):
+        night = []
         for g in range(3):
             stars = Canvas(W, H)
             for _ in range(12 if kind == "clear" else 6):
@@ -202,35 +181,46 @@ def view_out(w: dict, view: str, m: Motion, rnd: random.Random) -> str:
                         stars.dot(sx + dx, sy + dy, "#5f74b0")
             cls = m.add(f"star{g}", [(0, "opacity:1"), (45, "opacity:1"), (50, "opacity:.25"), (62, "opacity:1"), (100, "opacity:1")],
                         [5.3, 4.1, 6.7][g], "step-end", -g * 1.3)
-            out.append(f'<g class="{cls}">{stars.svg()}</g>')
-        orb = Canvas(W, H)
-        moon(orb, GX + 80, GY + 20, 6, w.get("moon", 0.5))
-        out.append(glow(GX + 80.5, GY + 20.5, [9, 12], "#c9d6ff", 0.1) + orb.svg())
+            night.append(f'<g class="{cls}">{stars.svg()}</g>')
         if kind == "clear":
             shot = Canvas(W, H).line(GX + 8, GY + 10, GX + 15, GY + 13, "#dfe9ff")
             shot.dot(GX + 15, GY + 13, "#ffffff")
             cls = m.add("shoot", [(0, "opacity:0;transform:translate(0,0)"), (92, "opacity:0;transform:translate(0,0)"),
                                   (92.1, "opacity:1;transform:translate(0,0)"), (95, "opacity:1;transform:translate(34px,15px)"),
                                   (95.1, "opacity:0;transform:translate(34px,15px)"), (100, "opacity:0;transform:translate(34px,15px)")], 17)
-            out.append(f'<g class="{cls}" opacity="0">{shot.svg()}</g>')
-    elif open_sky:
-        low = part == "golden"
-        sx, sy = (GX + 72, GY + 40) if low else (GX + 78, GY + 20)
-        core, rim = ("#ffe9a8", "#ffcf70") if low else ("#fff3b0", "#ffd84d")
-        sun = Canvas(W, H).disc(sx, sy, 7, rim).disc(sx, sy, 5.4, core)
+            night.append(f'<g class="{cls}" opacity="0">{shot.svg()}</g>')
+        out.append(f'<g {day.fade(1, .45, 0, 0, 0, 0, 0, .3)}>{"".join(night)}</g>')
+
+        # The moon and the sun come up on the right and go down on the flank of
+        # the mountain, where they can be seen to the last. Both are drawn
+        # around (0, 0) and carried.
+        def arc(low: int, high: int, end: int):
+            return lambda t: (GX + 90 - round(33 * t), GY + round((low + (end - low) * t) - ((low + (end - low) * t) - high) * math.sin(math.pi * t) ** 0.8))
+
+        orb = Canvas(W, H)
+        moon(orb, 20, 20, 6, w.get("moon", 0.5))
+        out.append(f'<g {day.only(day.fall + .4, day.rise - .2)}><g {day.path(day.fall + .4, day.rise - .2, arc(50, 20, 38))}>'
+                   f'{glow(0.5, 0.5, [9, 12], "#c9d6ff", 0.1)}{orb.svg(-20, -20)}</g></g>')
+        core = day.hue(lambda look: ("#ffe9a8", "#ffe2a0", "#ffe9b0", "#fff3b8", "#fff3b0", "#ffefaa", "#ffd98a", "#ffb870")[look])
+        rim = day.hue(lambda look: ("#ffcf70", "#ffb070", "#ffcf70", "#ffdc5c", "#ffd84d", "#ffd050", "#ffae58", "#f07a50")[look])
+        sun = Canvas(W, H).disc(20, 20, 7, rim).disc(20, 20, 5.4, core)
+        shine = Canvas(W, H).disc(20, 20, 11, rim)
         cls = m.add("sun", [(0, "opacity:.16"), (50, "opacity:.3"), (100, "opacity:.16")], 6, "ease-in-out")
-        out.append(f'<g class="{cls}" opacity=".22"><path fill="{rim}" d="{pixel_disc(sx, sy, 11)}"/></g>')
-        out.append(glow(sx, sy, [15], rim, 0.12) + sun.svg())
+        out.append(f'<g {day.only(day.rise - .3, day.fall + .3)}><g {day.path(day.rise - .3, day.fall + .3, arc(54, 19, 39))}>'
+                   f'<g class="{cls}" opacity=".22">{shine.svg(-20, -20)}</g><g opacity=".12">{Canvas(W, H).disc(20, 20, 15, rim).svg(-20, -20)}</g>{sun.svg(-20, -20)}</g></g>')
 
     # clouds: two layers that drift past and come round again
-    light = {"day": ("#ffffff", "#dbe7ef"), "golden": ("#ffd9b8", "#d99a8e"), "night": ("#4a5a86", "#3a4870")}[part]
-    if kind in ("cloudy", "fog", "rain", "storm", "snow"):
-        light = (mix(bands[1], "#ffffff", 0.28 if part != "night" else 0.10), mix(bands[0], "#000000", 0.10))
+    def light(look: int) -> tuple[str, str]:
+        above, over = sky(kind, look)[:2]
         if kind == "storm":
-            light = (mix(bands[0], "#000000", 0.12), mix(bands[0], "#000000", 0.35))
+            return mix(above, "#000000", 0.12), mix(above, "#000000", 0.35)
+        if kind not in ("clear", "partly"):
+            return mix(over, "#ffffff", 0.28 if look else 0.10), mix(above, "#000000", 0.10)
+        return (("#4a5a86", "#3a4870"), ("#c08ba4", "#7f6796"), ("#ffdcc8", "#d8a4a8"), ("#ffffff", "#dde6ea"), ("#ffffff", "#dbe7ef"),
+                ("#fff2dc", "#e2cdb8"), ("#ffd9b8", "#d99a8e"), ("#d8788c", "#8a4a7c"))[look]
+
+    fluff = [day.hue(lambda look, i=i: light(look)[i]) for i in (0, 1)]
     amount = {"clear": 1, "partly": 3, "cloudy": 6, "fog": 3, "rain": 6, "storm": 7, "snow": 5}[kind]
-    if kind == "clear" and part == "night":
-        amount = 0
     for layer in range(2):
         n = (amount + 1 - layer) // 2
         if not n:
@@ -238,15 +228,15 @@ def view_out(w: dict, view: str, m: Motion, rnd: random.Random) -> str:
         c = Canvas(3 * W, H)
         for i in range(n):
             size = 0 if kind == "clear" else rnd.choice([0, 1, 1, 2] if kind == "partly" else [1, 2, 2])
-            cloud(c, GX + (i * 140) // n + rnd.randrange(12), GY + 9 + rnd.randrange(4, 20) + layer * 3, size, *light)
+            cloud(c, GX + (i * 140) // n + rnd.randrange(12), GY + 9 + rnd.randrange(4, 20) + layer * 3, size, *fluff)
         body = c.svg()
         cls = m.add(f"cloud{layer}", [(0, "transform:translate(0,0)"), (100, "transform:translate(-140px,0)")],
                     70 if layer else 105, "steps(140)", -20 * layer)
         out.append(f'<g class="{cls}">{body}<g transform="translate(140 0)">{body}</g></g>')
 
-    land, lit = landscape(part, kind, view)
+    land, lit = landscape(kind, view, day)
     if view == "volcano" and kind in ("clear", "partly", "cloudy"):
-        smoke = mix(bands[1], "#ffffff" if part != "night" else "#8fa2d0", 0.45)
+        smoke = day.hue(lambda look: mix(sky(kind, look)[1], "#ffffff" if look else "#8fa2d0", 0.45))
         frames = []
         for f in range(4):
             c = Canvas(W, H)
@@ -256,43 +246,43 @@ def view_out(w: dict, view: str, m: Motion, rnd: random.Random) -> str:
             frames.append(c.svg())
         out.append('<g opacity=".8">' + m.cycle("smoke", frames, [0.9] * 4) + "</g>")
     out.append(land.svg())
-    if lit.px:
-        out.append(lit.svg())
-    horizon = bands[3]
-    tone = {"day": (1, 1, 1), "golden": (0.8, 0.55, 0.6), "night": (0.2, 0.26, 0.42)}[part]
-    trunk = mix(mul("#7a5a48", tone), horizon, HAZE[kind] * 0.5)
-    leaf = mix(mul("#3c8a55", tone), horizon, HAZE[kind] * 0.5)
+    # lamps go on around sunset; most are out by midnight, one house stays up
+    for c, start, end in zip(lit, (day.fall - .15, day.fall + .2, day.fall + .5), (23.4, day.rise - .1, 22.6)):
+        out.append(f'<g {day.only(start, end)}>{c.svg()}</g>')
+    trunk, leaf = (day.hue(lambda look, color=color: mix(mul(mul(color, LAND[look]), (.92, .9, .95)), sky(kind, look)[3], HAZE[kind] * 0.5)) for color in ("#7a5a48", "#3c8a55"))
     windy = kind in ("rain", "storm")
     out.append(m.cycle("palm", [palm(GX + 57, GY + GH, 24, trunk, leaf, s).svg() + palm(GX + 65, GY + GH, 17, trunk, leaf, s).svg()
                                 for s in (0, 1)], [0.5, 0.45] if windy else [2.6, 1.7]))
-    if part != "night" and open_sky:
+    if kind in ("clear", "partly"):
         birds = []
+        ink = day.hue(lambda look: mix(sky(kind, look)[0], "#26304a", 0.75))
         for wing in (0, 1):
             c = Canvas(W, H)
             for bx, by in ((14, 0), (8, -4), (6, 3), (0, -8)):
-                ink = mix(bands[0], "#26304a", 0.75)
                 for dx, dy in (((-1, -1), (0, 0), (1, -1)) if wing else ((-1, 1), (0, 0), (1, 1))):
                     c.dot(GX + 6 + bx + dx, GY + 22 + by + dy, ink)
             birds.append(c.svg())
         cls = m.add("birds", [(0, "transform:translate(-30px,6px)"), (55, "transform:translate(115px,-4px)"), (100, "transform:translate(115px,-4px)")], 26)
-        out.append(f'<g class="{cls}">{m.cycle("wing", birds, [0.28, 0.28])}</g>')
+        out.append(f'<g {day.only(day.rise - .2, day.fall + .3)}><g class="{cls}">{m.cycle("wing", birds, [0.28, 0.28])}</g></g>')
     if kind == "fog":
+        mist = day.hue(lambda look: mix(sky(kind, look)[3], "#ffffff", 0.35 if look else 0.08))
         for layer in range(2):
             c = Canvas(3 * W, H)
             for i in range(7):
-                c.rrect(GX + i * 40 + rnd.randrange(14), GY + 26 + layer * 5 + (i % 3) * 9, rnd.randrange(24, 40), 4, mix(bands[3], "#ffffff", 0.35 if part != "night" else 0.08), 1)
+                c.rrect(GX + i * 40 + rnd.randrange(14), GY + 26 + layer * 5 + (i % 3) * 9, rnd.randrange(24, 40), 4, mist, 1)
             body = c.svg()
             cls = m.add(f"fog{layer}", [(0, "transform:translate(0,0)"), (100, "transform:translate(-140px,0)")], 60 + layer * 24, "steps(140)")
             out.append(f'<g class="{cls}" opacity=".6">{body}</g>')
-    out.append(falling(kind, part, m, rnd))
+    out.append(falling(kind, m, rnd, day))
     return "".join(out)
 
 
-def falling(kind: str, part: str, m: Motion, rnd: random.Random) -> str:
+def falling(kind: str, m: Motion, rnd: random.Random, day: Day) -> str:
     """Rain, snow and lightning."""
     out = []
     if kind in ("rain", "storm"):
-        color = {"day": "#d5e6f2", "golden": "#d8cfd8", "night": "#7f9cc8"}[part]
+        color = day.hue(lambda look: ("#7f9cc8", "#a8b0d0", "#d8cfd8", "#d5e2ec", "#d5e6f2", "#dcdcdc", "#d8cfd8", "#b0a4c8")[look])
+        drop = day.hue(lambda look: "#e8f4fb" if look else "#a9c0e6")
         for layer, (n, length, dur, alpha) in enumerate(((26, 5, 0.75, 0.75), (22, 3, 1.05, 0.45))):
             n = n + 12 if kind == "storm" else n
             d = []
@@ -307,7 +297,7 @@ def falling(kind: str, part: str, m: Motion, rnd: random.Random) -> str:
             cls = m.add(f"rain{layer}", [(0, f"transform:translate(6px,-{GH}px)"), (100, "transform:translate(0,0)")], dur)
             out.append(f'<g class="{cls}" opacity="{alpha}">{c.svg()}</g>')
         for i, (x, y) in enumerate(((GX + 17, GY + 16), (GX + 43, GY + 22), (GX + 71, GY + 14), (GX + 91, GY + 28))):
-            bead = Canvas(W, H).rect(x, y, 1, 3, "#e8f4fb" if part != "night" else "#a9c0e6")
+            bead = Canvas(W, H).rect(x, y, 1, 3, drop)
             run = [(0, "transform:translate(0,0);opacity:0"), (20, "transform:translate(0,0);opacity:.9"), (55, "transform:translate(0,3px);opacity:.9"),
                    (80, "transform:translate(0,30px);opacity:.9"), (81, "transform:translate(0,30px);opacity:0"), (100, "transform:translate(0,30px);opacity:0")]
             cls = m.add(f"bead{i}", run, 5.5 + i * 1.3, "linear", -i * 2.1)
@@ -321,12 +311,13 @@ def falling(kind: str, part: str, m: Motion, rnd: random.Random) -> str:
         cls = m.add("bolt", [(0, "opacity:0"), (61, "opacity:1"), (62.5, "opacity:0"), (64, "opacity:1"), (66, "opacity:0"), (100, "opacity:0")], 8, "step-end")
         out.append(f'<g class="{cls}" opacity="0"><rect x="{GX}" y="{GY}" width="{GW}" height="{GH}" fill="#dfe8ff" opacity=".45"/>{bolt.svg()}</g>')
     if kind == "snow":
+        flake = day.hue(lambda look: "#ffffff" if look else "#c9d5f0")
         for layer, (n, size, dur) in enumerate(((16, 2, 7.0), (26, 1, 10.0))):
             c = Canvas(W + 20, H * 3)
             for _ in range(n):
                 x, y = rnd.randrange(GX, GX + GW + 8), GY + rnd.randrange(GH)
                 for k in (0, GH):
-                    c.rect(x, y + k, size, size, "#ffffff" if part != "night" else "#c9d5f0")
+                    c.rect(x, y + k, size, size, flake)
             cls = m.add(f"snow{layer}", [(0, f"transform:translate(0,-{GH}px)"), (25, f"transform:translate(-4px,-{GH * 3 // 4}px)"),
                                          (50, f"transform:translate(0,-{GH // 2}px)"), (75, f"transform:translate(-4px,-{GH // 4}px)"), (100, "transform:translate(0,0)")], dur)
             out.append(f'<g class="{cls}">{c.svg()}</g>')
@@ -394,8 +385,8 @@ def shell() -> Canvas:
     return c
 
 
-def shelf(c: Canvas, e: Canvas, books: list[tuple[str, int]], now) -> None:
-    """Left wall: a book for every language, the calendar and the clock."""
+def shelf(c: Canvas, e: Canvas, books: list[tuple[str, int]]) -> None:
+    """Left wall: a book for every language, and the clock."""
     x0, x1, y = 5, 68, 45
     c.rect(x0, y, x1 - x0, 3, "#c98f58").rect(x0, y, x1 - x0, 1, "#e0aa72").rect(x0, y + 3, x1 - x0, 1, "#7d4d2c")
     for bx in (x0 + 7, x1 - 10):
@@ -417,16 +408,31 @@ def shelf(c: Canvas, e: Canvas, books: list[tuple[str, int]], now) -> None:
         for j in range(15):
             c.rect(x + 1 + j // 4, y - 1 - j, 4, 1, "#b0584d" if j not in (3, 11) else "#e4d3b0")
 
-    # tear-off calendar
-    cx, cy = 10, 58
-    c.rect(cx, cy, 21, 21, "#f6efe0").rect(cx, cy, 21, 8, "#c8453c").rect(cx, cy + 20, 21, 1, "#cbbf9f")
-    c.rect(cx + 21, cy + 1, 1, 20, "#2f5a55").rect(cx + 5, cy - 1, 2, 2, "#d9d3c5").rect(cx + 14, cy - 1, 2, 2, "#d9d3c5")
-    c.ctext(cx + 10.5, cy + 2, now.strftime("%b").upper(), "#fff6ea", MINI)
-    c.ctext(cx + 10.5, cy + 11, str(now.day), "#33303c", BODY)
     # clock
     qx, qy = 37, 60
     c.rrect(qx, qy, 29, 15, "#2c2a33", 1).rect(qx + 1, qy + 14, 27, 1, "#17161c").rect(qx + 2, qy, 25, 1, "#4a4754")
     e.rect(qx + 2, qy + 2, 25, 9, "#1a0f10")
+
+
+def month(today: dt.date) -> Canvas:
+    """The wall calendar: the month as a page of days, Sundays in red and a red
+    square on today. Days that are over are pale."""
+    c = Canvas(W, H)
+    x, y, w, h = 6, 55, 28, 28
+    c.rect(x, y, w, h, "#f6efe0").rect(x, y, w, 8, "#c8453c").rect(x, y + h - 1, w, 1, "#cbbf9f")
+    c.rect(x + w, y + 1, 1, h - 1, "#2f5a55")
+    for ring in (x + 6, x + w - 8):
+        c.rect(ring, y - 1, 2, 2, "#d9d3c5")
+    c.ctext(x + w / 2, y + 2, f"{today.day} {today:%b}".upper(), "#fff6ea", MINI)
+    for row, week in enumerate(calendar.Calendar(6).monthdayscalendar(today.year, today.month)):
+        for col, number in enumerate(week):
+            if number:
+                color = ("#eac6ba" if col == 0 else "#d8cfbd") if number < today.day else "#d0625a" if col == 0 else "#6f6a72"
+                c.rect(x + 4 + 3 * col, y + 10 + 3 * row, 2, 2, color)
+            if number == today.day:
+                here = x + 4 + 3 * col, y + 10 + 3 * row
+    c.rect(here[0] - 1, here[1] - 1, 4, 4, "#c8453c").rect(*here, 2, 2, "#fff6ea")
+    return c
 
 
 CLOCK = "<!--clock-->"  # where draw() leaves room for live_clock()
@@ -439,8 +445,9 @@ def live_clock(now) -> str:
     moves it a step at a time, and a negative delay puts it where it should be
     at this moment. The line below the digits fills up once a minute.
     """
-    t = now.hour * 3600 + now.minute * 60 + now.second + now.microsecond / 1e6
-    css, out = [f".lcd,.sec,.blink{{animation:0s step-end -{t:.1f}s infinite}}"], []
+    # a moment late, as a start right on a minute is rounded down by some browsers
+    t = now.hour * 3600 + now.minute * 60 + now.second + now.microsecond / 1e6 + .1
+    css, out = [f".lcd,.sec,.blink{{animation:0s step-end -{t:.1f}s infinite}}.day,.date{{animation-delay:-{t:.1f}s}}"], []
     for name, x, values, each in (("lcd-h", 42, [f"{h:02d}" for h in range(24)], 3600), ("lcd-t", 54, "012345", 600), ("lcd-u", 58, "0123456789", 60)):
         n = len(values)
         strip = Canvas(7, 6 * n)
@@ -457,8 +464,8 @@ def live_clock(now) -> str:
             f'<path class="blink" fill="#ffb454" d="M51 65h1v1h-1zM51 67h1v1h-1z"/>')
 
 
-def clock_digits(m: Motion, now) -> str:
-    """The time of the drawing, standing still."""
+def still_clock(m: Motion, now) -> str:
+    """The time of the drawing. The digits stand still, and so does the light."""
     c = Canvas(W, H)
     hh, mm = f"{now.hour:02d}", f"{now.minute:02d}"
     c.text(42, 64, hh, "#ffb454", MINI)
@@ -467,7 +474,8 @@ def clock_digits(m: Motion, now) -> str:
     colon.dot(51, 65, "#ffb454")
     colon.dot(51, 67, "#ffb454")
     cls = m.add("colon", [(0, "opacity:1"), (50, "opacity:.15"), (100, "opacity:.15")], 2, "step-end")
-    return c.svg() + f'<g class="{cls}">{colon.svg()}</g>'
+    t = now.hour * 3600 + now.minute * 60
+    return f'<style>.day,.date{{animation-delay:-{t}s;animation-play-state:paused}}</style>{c.svg()}<g class="{cls}">{colon.svg()}</g>'
 
 
 def leaf(c: Canvas, x: float, y: float, angle: float, length: int, fat: float, color: str) -> None:
@@ -590,7 +598,7 @@ def commit_log(commits: list[dict], m: Motion, rnd: random.Random) -> str:
             f'<g clip-path="url(#screen)"><g transform="translate(0 {sy})"><g class="{cls}">{strip.svg()}</g></g></g>')
 
 
-def neon(name: str, m: Motion, on_dark: bool) -> tuple[Canvas, str]:
+def neon(name: str, m: Motion, day: Day) -> tuple[Canvas, str]:
     """The name as a green tube sign, with a tired transformer."""
     text = plain(name).upper()
     scale = 2 if width(text) * 2 <= 104 else 1
@@ -608,24 +616,26 @@ def neon(name: str, m: Motion, on_dark: bool) -> tuple[Canvas, str]:
             if (px, py - 1) not in tube.px:
                 tube.dot(px, py, GLINT)
     halo = ""
-    if on_dark:
-        for grow, a in ((5, 0.16), (13, 0.08), (22, 0.05)):
-            halo += (f'<path fill="{GREEN}" opacity="{a}" d="M{x - grow + 3} {y - grow}h{w + 2 * grow - 6}v3h3v{7 * scale + 2 * grow - 6}h-3v3h-{w + 2 * grow - 6}v-3h-3v-{7 * scale + 2 * grow - 6}h3z"/>')
+    for grow, a in ((5, 0.16), (13, 0.08), (22, 0.05)):
+        halo += (f'<path fill="{GREEN}" opacity="{a}" d="M{x - grow + 3} {y - grow}h{w + 2 * grow - 6}v3h3v{7 * scale + 2 * grow - 6}h-3v3h-{w + 2 * grow - 6}v-3h-3v-{7 * scale + 2 * grow - 6}h3z"/>')
+    halo = f'<g {day.fade(1, .75, .15, 0, 0, 0, .25, .8)}>{halo}</g>'
     cls = m.add("neon", [(0, "opacity:1"), (71, "opacity:.35"), (71.6, "opacity:1"), (72.4, "opacity:.5"), (73, "opacity:1"),
                          (88, "opacity:.7"), (88.5, "opacity:1"), (100, "opacity:1")], 11, "step-end")
     return board, f'<g class="{cls}">{halo}{tube.svg()}</g>'
 
 
-def lamp(c: Canvas, e: Canvas, on: bool) -> None:
+def lamp(c: Canvas) -> tuple[Canvas, Canvas]:
+    """The stand goes on c. Returns the shade with the light off and on."""
     c.rect(194, 89, 11, 2, "#3b4152").rect(194, 89, 11, 1, "#5a6379")
     c.rect(200, 74, 1, 15, "#5a6379").rect(201, 74, 1, 15, "#3b4152")
     c.line(200, 74, 196, 68, "#5a6379")
     shade = "#e0705a"
-    target = e if on else c
-    for j in range(6):
-        target.rect(194 - j // 1 + 1, 63 + j, 5 + 2 * j - (j > 3), 1, mix(shade, "#ffd9a0", 0.35) if on else shade)
-    target.rect(195, 63, 1, 5, "#ffc9a0" if on else "#f0937c")
-    (e if on else c).rect(191, 69, 12, 1, "#fff2c2" if on else "#a94a3a")
+    off, on = Canvas(W, H), Canvas(W, H)
+    for target, side, edge, rim in ((off, shade, "#f0937c", "#a94a3a"), (on, mix(shade, "#ffd9a0", 0.35), "#ffc9a0", "#fff2c2")):
+        for j in range(6):
+            target.rect(195 - j, 63 + j, 5 + 2 * j - (j > 3), 1, side)
+        target.rect(195, 63, 1, 5, edge).rect(191, 69, 12, 1, rim)
+    return off, on
 
 
 def mug(c: Canvas) -> None:
@@ -717,30 +727,37 @@ def chair(c: Canvas) -> None:
         c.rect(x, 133 + (x == 120) * 2, 4, 3, "#191c25")
 
 
-def kitty(part: str, m: Motion) -> str:
-    """Asleep on the warm laptop at night, sitting up by day."""
+def kitty(m: Motion, day: Day) -> str:
+    """Asleep on the warm laptop from late evening to sunrise, sitting up by day."""
     # white fur catches whatever light there is, so it is toned more gently
-    soft = {"night": (0.76, 0.79, 0.95), "golden": (1.0, 0.9, 0.82), "day": (0.96, 0.96, 0.97)}[part]
-    colors = {k: mul(v, soft) for k, v in FUR.items()}
+    colors = {k: day.hue(lambda look, v=v: mul(v, SOFT[look])) for k, v in FUR.items()}
     colors["E"] = FUR["E"]
-    x, base = 244 if part != "night" else 250, 89
-    if part == "night":
-        lift = [cat.SLEEP, cat.breathing(cat.SLEEP)]
-        frames = []
-        for rows in lift:
-            c = Canvas(W, H)
-            c.sprite(x - 8, base - len(rows), rows, colors)
-            frames.append(c.svg())
-        out = m.cycle("breath", frames, [2.0, 1.5])
-        for i, (zx, zy, scale) in enumerate(((x - 6, 66, 1), (x - 13, 58, 1), (x - 21, 47, 1))):
-            c = Canvas(W, H)
-            rows = [["###", ".#.", "###"], ["####", "..#.", ".#..", "####"], ["#####", "...#.", "..#..", ".#...", "#####"]][i]
-            c.sprite(zx, zy, rows, {"#": "#dfe6ff"})
-            a, b = 12 + i * 22, 12 + i * 22 + 34
-            cls = m.add(f"zz{i}", [(0, "opacity:0;transform:translate(0,2px)"), (a, "opacity:0;transform:translate(0,2px)"), (a + 6, "opacity:.95;transform:translate(0,0)"),
-                                   (b, "opacity:.8;transform:translate(0,-2px)"), (b + 5, "opacity:0;transform:translate(0,-3px)"), (100, "opacity:0;transform:translate(0,-3px)")], 5.5)
-            out += f'<g class="{cls}"{"" if i == 1 else " opacity=" + chr(34) + "0.8" + chr(34)}>{c.svg()}</g>'
-        return out
+    bed, wake = day.fall + 1.6, day.rise + .1
+    return f'<g {day.only(bed, wake)}>{asleep(colors, m)}</g><g {day.only(wake, bed)}>{awake(colors, m)}</g>'
+
+
+def asleep(colors: dict[str, str], m: Motion) -> str:
+    x, base = 250, 89
+    lift = [cat.SLEEP, cat.breathing(cat.SLEEP)]
+    frames = []
+    for rows in lift:
+        c = Canvas(W, H)
+        c.sprite(x - 8, base - len(rows), rows, colors)
+        frames.append(c.svg())
+    out = m.cycle("breath", frames, [2.0, 1.5])
+    for i, (zx, zy, scale) in enumerate(((x - 6, 66, 1), (x - 13, 58, 1), (x - 21, 47, 1))):
+        c = Canvas(W, H)
+        rows = [["###", ".#.", "###"], ["####", "..#.", ".#..", "####"], ["#####", "...#.", "..#..", ".#...", "#####"]][i]
+        c.sprite(zx, zy, rows, {"#": "#dfe6ff"})
+        a, b = 12 + i * 22, 12 + i * 22 + 34
+        cls = m.add(f"zz{i}", [(0, "opacity:0;transform:translate(0,2px)"), (a, "opacity:0;transform:translate(0,2px)"), (a + 6, "opacity:.95;transform:translate(0,0)"),
+                               (b, "opacity:.8;transform:translate(0,-2px)"), (b + 5, "opacity:0;transform:translate(0,-3px)"), (100, "opacity:0;transform:translate(0,-3px)")], 5.5)
+        out += f'<g class="{cls}"{"" if i == 1 else " opacity=" + chr(34) + "0.8" + chr(34)}>{c.svg()}</g>'
+    return out
+
+
+def awake(colors: dict[str, str], m: Motion) -> str:
+    x, base = 244, 89
     tails = []
     for rows in cat.TAILS:
         c = Canvas(W, H)
@@ -766,65 +783,68 @@ def kitty(part: str, m: Motion) -> str:
 
 def draw(data: dict) -> str:
     w = data["weather"]
-    part, kind = w["part"], w["kind"]
-    now = data["now"]
+    kind, now = w["kind"], data["now"]
     rnd = random.Random(now.strftime("%Y-%m-%d"))
     m = Motion()
-    k = TONE[part]
-    dim = GREY.get(kind, 1) if part != "night" else 1
-    k = tuple(v * dim for v in k)
+    day = Day(w["rise"], w["set"], now.hour + now.minute / 60)
 
-    def toned(color: str) -> str:
-        return mul(color, k)
-
-    lamp_on = part != "day" or kind in ("rain", "storm", "fog")
-    dark = part == "night"
+    gloomy = kind in ("rain", "storm", "fog")  # the lamp stays on
+    lamp_time = "" if gloomy else " " + day.only(day.fall - .6, day.rise + .5)
     e = Canvas(W, H)  # things that shine keep their color
 
-    back = shell().recolor(toned)
-    frame = window_frame(kind).recolor(toned)
+    frame = window_frame(kind)
     room = Canvas(W, H)
-    shelf(room, e, data["books"], now)
+    shelf(room, e, data["books"])
     monitor(room, e)
     desk(room)
     cabinet(room, e)
     parcels(room)
-    lamp(room, e, lamp_on)
-    board, sign = neon(data["name"], m, dark)
+    lamp_off, lamp_on = lamp(room)
+    board, sign = neon(data["name"], m, day)
     room.paste(board)
-    room.recolor(toned)
+    room.paste(lamp_off)
+    page = month(now.date()).svg()
+    if data.get("live"):  # the next page comes up at midnight, when someone is still looking
+        page = (f'<g class="date">{page}</g><g class="date next" opacity="0">{month(now.date() + dt.timedelta(1)).svg()}</g>'
+                '<style>.date{animation:date 172800s step-end infinite}.next{animation-name:next}@keyframes date{50%,to{opacity:0}}@keyframes next{0%{opacity:0}50%,to{opacity:1}}</style>')
     front = Canvas(W, H)
     mug(front)
     chair(front)
-    front.recolor(toned)
-    still, leaf_a, leaf_b = (c.recolor(toned) for c in plant())
-    shadow = {"day": "0.16", "golden": "0.18", "night": "0.28"}[part]
+    still, leaf_a, leaf_b = plant()
 
-    out = [back.svg()]
-    # light on the wall and the floor
-    out.append(f'<clipPath id="glass"><rect x="{GX}" y="{GY}" width="{GW}" height="{GH}"/></clipPath>')
-    if dark:
-        out.append(glow(132, 54, [104, 82, 66], "#5fa8ff", 0.05))
-    if lamp_on:
-        out.append(glow(197, 72, [46, 34, 23], "#ffb45c", 0.09 if dark else 0.07))
-    if not dark and kind in ("clear", "partly"):
+    out = [f'<clipPath id="glass"><rect x="{GX}" y="{GY}" width="{GW}" height="{GH}"/></clipPath>', shell().svg()]
+    if kind in ("clear", "partly"):
         # a patch of sun on the floor, leaning away from the window
-        beam = "#fff0b8" if part == "day" else "#ffb15e"
-        d = "".join(f"M{200 - 2 * j} {122 + j}h42v1h-42zM{247 - 2 * j} {122 + j}h42v1h-42z" for j in range(24))
-        out.append(f'<path fill="{beam}" opacity=".3" d="{d}"/>')
-    out.append(f'<path fill="#101425" opacity="{shadow}" d="M62 121h146v3h-146zM234 121h70v4h-70zM8 119h30v3h-30zM98 136h48v2h-48zM208 121h26v2h-26z"/>')
-    out.append(f'<g clip-path="url(#glass)">{view_out(w, data.get("view", "volcano"), m, rnd)}</g>')
-    out.append(frame.svg())
+        beam = day.hue(lambda look: ("#ffb15e", "#ffb15e", "#ffc27e", "#ffeab0", "#fff0b8", "#ffdc90", "#ffb15e", "#ff8a5e")[look])
+        patch = Canvas(W, H)
+        for j in range(24):
+            patch.rect(200 - 2 * j, 122 + j, 42, 1, beam).rect(247 - 2 * j, 122 + j, 42, 1, beam)
+        out.append(f'<g {day.fade(0, 0, .22, .3, .3, .32, .24, 0)}>{patch.svg()}</g>')
+    out.append(f'<g {day.fade(.28, .24, .18, .16, .16, .17, .18, .24)}><path fill="#101425" d="M62 121h146v3h-146zM234 121h70v4h-70zM8 119h30v3h-30zM98 136h48v2h-48zM208 121h26v2h-26z"/></g>')
+    out.append(f'<g clip-path="url(#glass)">{view_out(w, data.get("view", "volcano"), m, rnd, day)}</g>')
+    out += [frame.svg(), still.svg(), m.cycle("leaf", [leaf_a.svg(), leaf_b.svg()], [2.4, 1.6]), room.svg(), page, front.svg()]
+
+    # The light in the room: one sheet of color over all that is painted so far,
+    # except what is seen through the glass. Multiplied, it dims and tints.
+    dim = GREY.get(kind, 1)  # clouds take from the daylight only
+    light = Canvas(W, H).rect(0, 0, W, H, day.hue(lambda look: hexc(255 * v * (1 if look == 0 else dim) for v in TONE[look])))
+    for x in range(GX, GX + GW):
+        for y in range(GY, GY + GH):
+            if (x, y) not in frame.px:
+                light.dot(x, y, None)
+    out.append(f'<g style="mix-blend-mode:multiply">{light.svg()}</g>')
+
+    # and what shines by itself
+    out.append(f'<g {day.fade(1, .6, 0, 0, 0, 0, 0, .6)}>{glow(132, 54, [104, 82, 66], "#5fa8ff", 0.05)}</g>')
+    out.append(f'<g{lamp_time}><g {day.fade(1, .9, .6, .75, .75, .75, .7, .9)}>{glow(197, 72, [46, 34, 23], "#ffb45c", 0.09)}</g></g>')
     if kind == "storm":
         cls = m.add("flash", [(0, "opacity:0"), (61, "opacity:.2"), (62.5, "opacity:0"), (64, "opacity:.14"), (66, "opacity:0"), (100, "opacity:0")], 8, "step-end")
         out.append(f'<rect class="{cls}" width="{W}" height="{H}" fill="#cfe0ff" opacity="0"/>')
-    out += [still.svg(), m.cycle("leaf", [leaf_a.svg(), leaf_b.svg()], [2.4, 1.6]), room.svg(), e.svg()]
-    out += [CLOCK if data.get("live") else clock_digits(m, now), sign, commit_log(data["commits"], m, rnd), lights(data["days"], m, rnd)]
-    if lamp_on:
-        cone = "".join(f"M{191 - j} {70 + j}h{12 + j}v1h-{12 + j}z" for j in range(20))
-        out.append(f'<path fill="#ffd98a" opacity=".17" d="{cone}"/><rect x="166" y="91" width="39" height="1" fill="#ffe3a3" opacity=".6"/>')
-    out += [front.svg(), steam(m, "#ffffff" if not dark else "#b9c8e6"), kitty(part, m)]
+    cone = "".join(f"M{191 - j} {70 + j}h{12 + j}v1h-{12 + j}z" for j in range(20))
+    out += [e.svg(), CLOCK if data.get("live") else still_clock(m, now), sign, commit_log(data["commits"], m, rnd), lights(data["days"], m, rnd)]
+    out.append(f'<g{lamp_time}>{lamp_on.svg()}<path fill="#ffd98a" opacity=".17" d="{cone}"/><rect x="166" y="91" width="39" height="1" fill="#ffe3a3" opacity=".6"/></g>')
+    out += [steam(m, day.hue(lambda look: "#ffffff" if look else "#b9c8e6")), kitty(m, day)]
     # rounded corners, cut on the grid
     corner = "M3 0H317V1H319V3H320V149H319V151H317V152H3V151H1V149H0V3H1V1H3Z"
-    body = f'<clipPath id="card"><path d="{corner}"/></clipPath><g clip-path="url(#card)">{"".join(out)}</g>'
+    body = f'<style>{day.css()}</style><clipPath id="card"><path d="{corner}"/></clipPath><g clip-path="url(#card)">{"".join(out)}</g>'
     return document(W, H, body, m, data["title"])

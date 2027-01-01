@@ -1,6 +1,7 @@
 """python3 -m unittest discover tests"""
 
 import datetime as dt
+import re
 import sys
 import unittest
 import xml.etree.ElementTree as ET
@@ -11,7 +12,7 @@ sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "server")]
 import live_room  # noqa: E402
 import render_pixel  # noqa: E402
 from cached import Cached  # noqa: E402
-from pixel import cards, data, font, portrait, room, trophies  # noqa: E402
+from pixel import canvas, cards, data, daylight, font, portrait, room, trophies  # noqa: E402
 
 WIB = dt.timezone(dt.timedelta(hours=7))
 CFG = {"user": "me", "city": "Testville", "latitude": 1.0, "longitude": 2.0, "utc_offset": 7}
@@ -65,14 +66,15 @@ class Weather(unittest.TestCase):
         noon = dt.datetime(2026, 1, 2, 12, 0, tzinfo=WIB)
         dusk = dt.datetime(2026, 1, 2, 18, 20, tzinfo=WIB)  # 20 minutes after sunset
         late = dt.datetime(2026, 1, 2, 23, 0, tzinfo=WIB)
-        self.assertEqual(data.sky(CFG, self.reply(3), noon), {"kind": "cloudy", "part": "day", "city": "Testville"})
+        self.assertEqual(data.sky(CFG, self.reply(3), noon), {"kind": "cloudy", "part": "day", "city": "Testville", "rise": 5.5, "set": 18.0})
         self.assertEqual(data.sky(CFG, self.reply(0), dusk)["part"], "golden")
-        self.assertEqual(data.sky(CFG, self.reply(0), late), {"kind": "rain", "part": "night", "city": "Testville"})
+        self.assertEqual(data.sky(CFG, self.reply(0), late), {"kind": "rain", "part": "night", "city": "Testville", "rise": 5.5, "set": 18.0})
 
     def test_an_old_forecast_still_knows_the_hour(self):
         old = self.reply(0, "2026-01-02T00:00")
         for day, hour, part in ((3, 5, "golden"), (3, 9, "day"), (3, 17, "day"), (3, 20, "night"), (4, 2, "night")):
-            self.assertEqual(data.sky(CFG, old, dt.datetime(2026, 1, day, hour, 15, tzinfo=WIB)), {"kind": "rain", "part": part, "city": "Testville"}, (day, hour))
+            sky = data.sky(CFG, old, dt.datetime(2026, 1, day, hour, 15, tzinfo=WIB))
+            self.assertEqual((sky["kind"], sky["part"]), ("rain", part), (day, hour))
         self.assertIsNone(data.sky(CFG, old, dt.datetime(2026, 1, 9, 12, tzinfo=WIB)))
 
     def test_no_answer_is_no_weather(self):
@@ -144,9 +146,77 @@ class Drawing(unittest.TestCase):
     def test_every_sky_is_valid_svg(self):
         base = {"name": "TEST", "title": "a <b> & c", "now": dt.datetime(2026, 1, 2, 3, 4, tzinfo=WIB), "days": [i % 5 for i in range(368)],
                 "books": [["Rust", 3], ["Zig", 1]], "commits": [{"repo": "a", "date": "1 Jan", "language": None, "message": "<script>&"}]}
-        for part, kind in room.SKY:
+        for i, kind in enumerate(daylight.SKY):
             for view in ("volcano", "city"):
-                ET.fromstring(room.draw({**base, "view": view, "weather": {"kind": kind, "part": part, "moon": 0.2}}))
+                now = base["now"].replace(hour=(i * 7 + len(view)) % 24)
+                ET.fromstring(room.draw({**base, "now": now, "live": i % 2 == 0, "view": view, "weather": {"kind": kind, "moon": 0.2, "rise": 5.4, "set": 17.9}}))
+
+
+class TheDay(unittest.TestCase):
+    """What daylight.py writes, read back the way a browser plays it."""
+
+    def frames(self, day, name):
+        body = re.search(rf"@keyframes {name}\{{((?:[^{{}}]+\{{[^{{}}]*\}})+)\}}", day.css())[1]
+        out = [(0 if at == "0%" else 24 if at == "to" else float(at[:-1]) * .24, css) for sel, css in re.findall(r"([^{}]+)\{([^{}]+)\}", body) for at in sel.split(",")]
+        return sorted(out, key=lambda f: f[0])
+
+    def test_every_look_has_its_hours_everywhere(self):
+        for rise, fall in ((5.4, 17.9), (3.0, 21.9), (9.5, 15.2), (0, 0), (6, 6)):
+            hours = [h for h, _ in daylight.Day(rise, fall, 12).stops]
+            self.assertEqual(hours, sorted(set(hours)), (rise, fall))
+            self.assertEqual((hours[0], hours[-1]), (0, 24))
+
+    def test_the_look_of_an_hour(self):
+        for hour, look in ((0, 0), (3, 0), (5, 1), (5.6, 2), (7, 3), (12, 4), (16.5, 5), (17.7, 6), (18.3, 7), (21, 0), (23.9, 0)):
+            self.assertEqual(daylight.Day(5.4, 17.95, hour).look, look, hour)
+
+    def test_a_color_moves_through_the_looks_and_ends_where_it_began(self):
+        day = daylight.Day(5.4, 17.95, 12)
+        color, name = day.hue(lambda look: f"#00000{look}").split(" ")
+        self.assertEqual(color, "#000004")
+        frames = self.frames(day, name)
+        self.assertEqual([css[-1] for _, css in frames], list("001234456700"))
+        for (h, _), (want, _) in zip(frames, day.stops):
+            self.assertAlmostEqual(h, want, delta=.02)
+        self.assertEqual(day.hue(lambda look: "#123456"), "#123456")  # nothing to move
+        self.assertEqual(day.hue(lambda look: f"#00000{look}").split(" ")[1], name)  # shared
+
+    def test_there_from_one_hour_to_another(self):
+        for start, end, there, gone in ((6, 18, (6, 12, 17.9), (0, 5.9, 18, 23)), (19.5, 5.5, (20, 23.9, 0, 5), (6, 12, 19))):
+            for hour in there + gone:
+                day = daylight.Day(5.4, 17.95, hour)
+                attrs = day.only(start, end)
+                self.assertIn(f'opacity="{int(hour in there)}"', attrs, (start, end, hour))
+                now = [css for h, css in self.frames(day, "d0") if h <= hour + .02][-1]
+                self.assertEqual(now, f"opacity:{int(hour in there)}", (start, end, hour))
+
+    def test_sun_and_moon_travel_one_way(self):
+        for start, end in ((5.1, 18.2), (18.3, 5.2)):
+            day = daylight.Day(5.4, 17.95, 12)
+            day.path(start, end, lambda t: (round(100 * t), 3))
+            frames = self.frames(day, "d0")
+            self.assertEqual(frames[0][1], frames[-1][1])
+            seen = [int(css.split("(")[1].split("px")[0]) for _, css in sorted(frames[1:-1], key=lambda f: (f[0] - start + .05) % 24)]
+            self.assertEqual(seen, sorted(seen))
+
+    def test_the_calendar_has_every_day_and_marks_today(self):
+        for today, days, row, col in ((dt.date(2027, 1, 1), 31, 0, 5), (dt.date(2027, 2, 28), 28, 4, 0), (dt.date(2028, 2, 29), 29, 4, 2),
+                                      (dt.date(2027, 5, 30), 31, 5, 0), (dt.date(2026, 2, 1), 28, 0, 0)):
+            page = room.month(today)
+            cells = [page.px[x, y] for y in range(65, 83, 3) for x in range(10, 31, 3) if page.px.get((x, y), "#f6efe0") not in ("#f6efe0", "#cbbf9f")]
+            self.assertEqual((len(cells), cells.count("#fff6ea")), (days, 1), today)
+            self.assertEqual(page.px[10 + 3 * col, 65 + 3 * row], "#fff6ea", today)
+
+    def test_a_still_room_stands_still(self):
+        scene = {"name": "T", "title": "t", "now": dt.datetime(2026, 1, 2, 9, 30, tzinfo=WIB), "days": [1] * 200, "books": [["Go", 1]], "commits": [],
+                 "weather": {"kind": "clear", "moon": .2, "rise": 5.4, "set": 17.9}}
+        still = room.draw(scene)
+        self.assertIn("animation-delay:-34200s;animation-play-state:paused", still)
+        self.assertNotIn(room.CLOCK, still)
+        self.assertNotIn("play-state:paused", room.draw({**scene, "live": True}))
+
+    def test_a_color_with_a_class(self):
+        self.assertEqual(canvas.Canvas(2, 1).rect(0, 0, 2, 1, "#112233 d7").svg(), '<path fill="#112233" class="day d7" d="M0 0h2v1h-2z"/>')
 
 
 class Live(unittest.TestCase):
@@ -161,7 +231,6 @@ class Live(unittest.TestCase):
 
     def test_the_clock_starts_at_the_moment_it_is_sent(self):
         """Works out each digit the way a browser does, at the start and later on."""
-        import re
         now = dt.datetime(2026, 1, 2, 21, 3, 20, tzinfo=WIB)
         svg = room.live_clock(now)
         begun = float(re.search(r"step-end -([\d.]+)s", svg)[1])
@@ -181,20 +250,20 @@ class Live(unittest.TestCase):
         svg = live_room.picture(now)
         ET.fromstring(svg)
         self.assertNotIn(room.CLOCK, svg)
-        self.assertIn("step-end -43200.0s", svg)
+        self.assertIn("step-end -43200.1s", svg)
 
     def test_drawn_again_only_when_something_changed(self):
         drawn = []
         was, render_pixel.draw_room = render_pixel.draw_room, lambda *a, **k: drawn.append(1) or f"<svg>{room.CLOCK}</svg>"
         try:
-            for hour, minute, times in ((12, 0, 1), (12, 1, 1), (22, 0, 2), (22, 30, 2)):
+            for hour, minute, times in ((12, 0, 1), (12, 1, 1), (14, 30, 1), (17, 30, 2), (22, 0, 3), (22, 30, 3)):
                 live_room.picture(dt.datetime(2026, 1, 2, hour, minute, tzinfo=WIB))
                 self.assertEqual(len(drawn), times, (hour, minute))
             live_room.picture(dt.datetime(2026, 1, 3, 22, 30, tzinfo=WIB))
-            self.assertEqual(len(drawn), 3)
+            self.assertEqual(len(drawn), 4)
             live_room.STORE.value = {**live_room.STORE.value, "commits": []}
             live_room.picture(dt.datetime(2026, 1, 3, 22, 31, tzinfo=WIB))
-            self.assertEqual(len(drawn), 4)
+            self.assertEqual(len(drawn), 5)
         finally:
             render_pixel.draw_room = was
 

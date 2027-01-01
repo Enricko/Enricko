@@ -6,7 +6,7 @@ window shows the sky there at that moment.
 
 | Part | Comes from | Fresh to within |
 |---|---|---|
-| clock, calendar | the moment the picture is sent; CSS moves the digits on | a second or two |
+| clock, calendar, light of the day | the moment the picture is sent; CSS moves them on from there | a second or two |
 | window | Open-Meteo | 10 min |
 | commits, lights, books | GitHub | 30 min |
 

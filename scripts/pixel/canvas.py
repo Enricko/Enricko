@@ -158,7 +158,8 @@ class Canvas:
                 d.append(f"M{x} {y}" if px is None else f"m{x - px} {y - py}")
                 d.append(f"h{w}v{h}h-{w}z")
                 px, py = x, y
-            parts.append(f'<path fill="{c}" d="{"".join(d).replace(" -", "-")}"/>')
+            color, _, moves = c.partition(" ")  # a color may bring the class that changes it during the day
+            parts.append(f'<path fill="{color}"{f" class={chr(34)}day {moves}{chr(34)}" if moves else ""} d="{"".join(d).replace(" -", "-")}"/>')
         return "".join(parts)
 
 
@@ -203,7 +204,7 @@ class Motion:
         return "".join(out)
 
     def css(self) -> str:
-        return "".join(self.rules) + "@media (prefers-reduced-motion:reduce){:not(.lcd){animation:none!important}}"
+        return "".join(self.rules) + "@media (prefers-reduced-motion:reduce){:not(.lcd):not(.day){animation:none!important}}"
 
 
 def document(w: int, h: int, body: str, motion: Motion | None, title: str) -> str:
