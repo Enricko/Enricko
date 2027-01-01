@@ -12,7 +12,7 @@ sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "server")]
 import live_room  # noqa: E402
 import render_pixel  # noqa: E402
 from cached import Cached  # noqa: E402
-from pixel import canvas, cards, data, daylight, font, portrait, room, trophies  # noqa: E402
+from pixel import canvas, cards, cat, catlife, data, daylight, font, portrait, room, trophies  # noqa: E402
 
 WIB = dt.timezone(dt.timedelta(hours=7))
 CFG = {"user": "me", "city": "Testville", "latitude": 1.0, "longitude": 2.0, "utc_offset": 7}
@@ -219,6 +219,66 @@ class TheDay(unittest.TestCase):
         self.assertEqual(canvas.Canvas(2, 1).rect(0, 0, 2, 1, "#112233 d7").svg(), '<path fill="#112233" class="day d7" d="M0 0h2v1h-2z"/>')
 
 
+class TheCat(unittest.TestCase):
+    DATES = [dt.date(2027, 1, 1) + dt.timedelta(n) for n in range(0, 400, 7)]
+
+    def test_night_morning_and_the_rest(self):
+        for date in self.DATES:
+            for rise, fall in ((5.4, 17.95), (7.6, 16.4), (4.2, 21.4)):
+                day = catlife.plan(date, rise, fall)
+                for (_, end, what), (start, _, then) in zip(day, day[1:]):
+                    self.assertAlmostEqual(end, start)
+                    self.assertTrue(what != then or start <= 9, (date, start))
+                self.assertAlmostEqual(day[-1][1], day[0][0] + 24)  # the night ends where the day began
+                self.assertEqual({what for a, b, what in day if b > a and a >= max(7, day[0][0]) and b <= 9}, {"walk"})
+                self.assertTrue(all(b - a >= 3 / 60 - 1e-9 for a, b, _ in day), date)
+                for hour in (0, 2.5, rise - .1, fall + 1.2, 23.9):
+                    self.assertEqual(catlife.doing(date, rise, fall, hour % 24), "sleep", hour)
+                for hour in (max(7, rise + .2), 8, 8.99):
+                    self.assertEqual(catlife.doing(date, rise, fall, hour), "walk", hour)
+
+    def test_every_date_is_another_day(self):
+        days = [tuple(catlife.plan(date, 5.4, 17.95)) for date in self.DATES]
+        self.assertEqual(len(set(days)), len(days))
+        self.assertEqual(days[0], tuple(catlife.plan(self.DATES[0], 5.4, 17.95)))
+        self.assertLessEqual({"work", "yarn", "box", "window", "walk"}, {what for day in days for _, _, what in day})
+
+    def test_there_is_always_exactly_one_cat(self):
+        for date in self.DATES[:6]:
+            day = daylight.Day(5.4, 17.95, 12)
+            plan = catlife.plan(date, day.rise, day.fall)
+            gates = {}
+            for what in {w for _, _, w in plan}:
+                name = re.search(r"cut (d\d+)", day.during(*((a, b) for a, b, w in plan if w == what)))[1]
+                gates[what] = TheDay.frames(self, day, name)
+            for minute in range(0, 1440, 2):
+                hour = (minute + .5) / 60
+                seen = [what for what, frames in gates.items() if [css for h, css in frames if h <= hour][-1] == "opacity:1"]
+                self.assertEqual(seen, [catlife.doing(date, 5.4, 17.95, hour)], (date, hour))
+
+    def test_it_stays_in_the_room_and_every_piece_is_there(self):
+        for date in self.DATES[:20]:
+            m = canvas.Motion()
+            svg = catlife.Life(date, m, daylight.Day(5.4, 17.95, 12)).draw()
+            ET.fromstring(f"<svg>{svg}</svg>")
+            self.assertNotIn("<piece", svg)
+            self.assertEqual(set(re.findall(r'href="#(cat\d+)"', svg)), set(re.findall(r'id="(cat\d+)"', svg)))
+            for rule in m.rules:
+                at = [float(p) for p in re.findall(r"([\d.]+)%\{", rule)]
+                self.assertEqual((at, at[0], at[-1]), (sorted(at), 0, 100), rule[:60])
+                if re.match(r"\.(walk|run|ball)x\{", rule):
+                    xs = [int(x) for x in re.findall(r"translate\((-?\d+)px", rule)]
+                    self.assertTrue(all(27 <= x <= 306 for x in xs), (date, xs))
+                    self.assertEqual(xs[0], xs[-1])  # no jump where the loop begins again
+
+    def test_poses_are_whole(self):
+        for name, poses, size in (("walk", cat.WALK, (54, 40)), ("front", [cat.SIT, cat.BACK, cat.HAPPY, cat.AWE], (28, 34))):
+            for rows in poses:
+                self.assertEqual(({len(r) for r in rows}, len(rows)), ({size[0]}, size[1]), name)
+        for color, rows in catlife.MOODS.values():
+            self.assertEqual(({len(r) for r in rows}, len(rows)), ({7}, 7))
+
+
 class Live(unittest.TestCase):
     def setUp(self):
         self.was = live_room.STORE, live_room.WEATHER
@@ -255,6 +315,7 @@ class Live(unittest.TestCase):
     def test_drawn_again_only_when_something_changed(self):
         drawn = []
         was, render_pixel.draw_room = render_pixel.draw_room, lambda *a, **k: drawn.append(1) or f"<svg>{room.CLOCK}</svg>"
+        does, catlife.doing = catlife.doing, lambda *a: "work"
         try:
             for hour, minute, times in ((12, 0, 1), (12, 1, 1), (14, 30, 1), (17, 30, 2), (22, 0, 3), (22, 30, 3)):
                 live_room.picture(dt.datetime(2026, 1, 2, hour, minute, tzinfo=WIB))
@@ -264,8 +325,11 @@ class Live(unittest.TestCase):
             live_room.STORE.value = {**live_room.STORE.value, "commits": []}
             live_room.picture(dt.datetime(2026, 1, 3, 22, 31, tzinfo=WIB))
             self.assertEqual(len(drawn), 5)
+            catlife.doing = lambda *a: "box"
+            live_room.picture(dt.datetime(2026, 1, 3, 22, 32, tzinfo=WIB))
+            self.assertEqual(len(drawn), 6)
         finally:
-            render_pixel.draw_room = was
+            render_pixel.draw_room, catlife.doing = was, does
 
     def test_the_server_keeps_its_data_fresh(self):
         """Commits every 30 minutes, the weather every 10, a look at the room every minute, and a failure changes nothing."""

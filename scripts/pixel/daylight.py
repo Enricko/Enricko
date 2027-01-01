@@ -63,11 +63,12 @@ class Day:
         self.look = min(self.stops, key=lambda s: abs(s[0] - hour))[1]
         self.rules: dict[tuple, str] = {}
 
-    def _rule(self, frames: list[tuple[float, str]]) -> str:
-        """The class for a day of (hour, declaration), shared by all who ask for the same."""
+    def _rule(self, frames: list[tuple[float, str]], digits: int = 1) -> str:
+        """The class for a day of (hour, declaration), shared by all who ask for the
+        same. One digit is good to a minute and a half, four to a tenth of a second."""
         same: dict[str, list[str]] = {}
         for h, css in frames:
-            same.setdefault(css, []).append("0%" if h <= 0 else "to" if h >= 24 else f"{h / .24:.1f}%")
+            same.setdefault(css, []).append("0%" if h <= 0 else "to" if h >= 24 else f"{round(h / .24, digits):g}%" if digits < 3 else f"{h / .24:.{digits}f}".rstrip("0").rstrip(".") + "%")
         key = tuple((css, tuple(at)) for css, at in same.items())
         return self.rules.setdefault(key, f"d{len(self.rules)}")
 
@@ -84,13 +85,23 @@ class Day:
         name = self._rule([(h, f"opacity:{opacity[look]:g}") for h, look in self.stops])
         return f'class="day {name}" opacity="{opacity[self.look]:g}"'
 
+    def during(self, *spans: tuple[float, float]) -> str:
+        """Attributes for a group that is there in some parts of the day, given as
+        (start, end) in hours and maybe past midnight; they may not overlap."""
+        marks: dict[float, bool] = {}
+        for start, end in spans:
+            start, end = start % 24, end % 24
+            marks[end] = marks.get(end, False)
+            marks[start] = True
+        hours = sorted(marks)
+        before = marks[hours[-1]]  # at midnight it is as the evening left it
+        frames = [(0, marks.get(0, before)), *((h, marks[h]) for h in hours if h), (24, before)]
+        there = [on for h, on in frames if h <= self.hour][-1]
+        return f'class="day cut {self._rule([(h, f"opacity:{int(on)}") for h, on in frames], 4)}" opacity="{int(there)}"'
+
     def only(self, start: float, end: float) -> str:
         """Attributes for a group that is there from one hour to another, maybe past midnight."""
-        start, end = start % 24, end % 24
-        over = start > end
-        frames = sorted([(0, over), (start, True), (end, False), (24, over)], key=lambda f: f[0])
-        there = (start <= self.hour or self.hour < end) if over else start <= self.hour < end
-        return f'class="day cut {self._rule([(h, f"opacity:{int(on)}") for h, on in frames])}" opacity="{int(there)}"'
+        return self.during((start, end))
 
     def path(self, start: float, end: float, where, every: float = .2) -> str:
         """Attributes for a group that travels: where(0..1) gives whole pixels (x, y)."""

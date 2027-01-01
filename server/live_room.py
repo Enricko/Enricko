@@ -33,7 +33,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "scripts")]
 import render_pixel  # noqa: E402
 from cached import Cached  # noqa: E402
-from pixel import data, daylight, room  # noqa: E402
+from pixel import catlife, data, daylight, room  # noqa: E402
 
 CFG = data.config()
 RAW = render_pixel.raw_room(CFG["user"])
@@ -83,13 +83,14 @@ def keep_fresh(sleep=time.sleep) -> None:
 def picture(now: dt.datetime) -> str:
     """The room at the moment `now`. Everything but the clock is drawn once and
     kept until the date, the weather or the data changes. The light runs on by
-    itself; it is drawn again at each look for viewers without animation."""
+    itself; it is drawn again at each look, and whenever the cat does something else,
+    for viewers without animation."""
     global _drawn
     weather = POOL.submit(WEATHER.get)
     store = STORE.get()
     sky = data.sky(CFG, weather.result(), now) or data.sky(CFG, store.get("forecast"), now) or data.without_city(now)
-    look = daylight.Day(sky["rise"], sky["set"], now.hour + now.minute / 60).look
-    key = (now.date(), sky["kind"], look, sky["rise"], sky["set"], [store[k] for k in NEEDED])
+    day = daylight.Day(sky["rise"], sky["set"], now.hour + now.minute / 60)
+    key = (now.date(), sky["kind"], day.look, catlife.doing(now.date(), day.rise, day.fall, day.hour), sky["rise"], sky["set"], [store[k] for k in NEEDED])
     with _lock:
         if _drawn is None or _drawn[0] != key:
             _drawn = (key, render_pixel.draw_room(CFG, store, sky, now, live=True).split(room.CLOCK))

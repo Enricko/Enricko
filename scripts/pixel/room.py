@@ -18,9 +18,9 @@ import datetime as dt
 import math
 import random
 
-from . import cat
 from .canvas import Canvas, Motion, document, hexc, mix, mul
-from .daylight import LAND, SOFT, TONE, Day, sky
+from .catlife import Life
+from .daylight import LAND, TONE, Day, sky
 from .font import BODY, MINI, plain, width, wrap
 
 W, H = 320, 152
@@ -36,9 +36,6 @@ LANGUAGES = {  # color, two letters for the spine
 }
 HEAT = ["#1d2630", "#1f5a38", "#2b8a4e", "#3fc070", "#7df5a5"]
 GREEN, GLINT = "#4ade80", "#9ff5bf"
-
-FUR = {"W": "#faf6f1", "S": "#c9c8de", "O": "#464860", "D": "#5a5f74", "d": "#7d8399", "T": "#74738f",
-       "P": "#eba9a6", "L": "#2c2a3e", "E": "#ffb347", "K": "#2a2233", "N": "#3a2a3c"}
 
 # How much the weather takes from the light in the room by day.
 GREY = {"cloudy": 0.93, "fog": 0.92, "rain": 0.84, "storm": 0.72, "snow": 0.95}
@@ -727,60 +724,6 @@ def chair(c: Canvas) -> None:
         c.rect(x, 133 + (x == 120) * 2, 4, 3, "#191c25")
 
 
-def kitty(m: Motion, day: Day) -> str:
-    """Asleep on the warm laptop from late evening to sunrise, sitting up by day."""
-    # white fur catches whatever light there is, so it is toned more gently
-    colors = {k: day.hue(lambda look, v=v: mul(v, SOFT[look])) for k, v in FUR.items()}
-    colors["E"] = FUR["E"]
-    bed, wake = day.fall + 1.6, day.rise + .1
-    return f'<g {day.only(bed, wake)}>{asleep(colors, m)}</g><g {day.only(wake, bed)}>{awake(colors, m)}</g>'
-
-
-def asleep(colors: dict[str, str], m: Motion) -> str:
-    x, base = 250, 89
-    lift = [cat.SLEEP, cat.breathing(cat.SLEEP)]
-    frames = []
-    for rows in lift:
-        c = Canvas(W, H)
-        c.sprite(x - 8, base - len(rows), rows, colors)
-        frames.append(c.svg())
-    out = m.cycle("breath", frames, [2.0, 1.5])
-    for i, (zx, zy, scale) in enumerate(((x - 6, 66, 1), (x - 13, 58, 1), (x - 21, 47, 1))):
-        c = Canvas(W, H)
-        rows = [["###", ".#.", "###"], ["####", "..#.", ".#..", "####"], ["#####", "...#.", "..#..", ".#...", "#####"]][i]
-        c.sprite(zx, zy, rows, {"#": "#dfe6ff"})
-        a, b = 12 + i * 22, 12 + i * 22 + 34
-        cls = m.add(f"zz{i}", [(0, "opacity:0;transform:translate(0,2px)"), (a, "opacity:0;transform:translate(0,2px)"), (a + 6, "opacity:.95;transform:translate(0,0)"),
-                               (b, "opacity:.8;transform:translate(0,-2px)"), (b + 5, "opacity:0;transform:translate(0,-3px)"), (100, "opacity:0;transform:translate(0,-3px)")], 5.5)
-        out += f'<g class="{cls}"{"" if i == 1 else " opacity=" + chr(34) + "0.8" + chr(34)}>{c.svg()}</g>'
-    return out
-
-
-def awake(colors: dict[str, str], m: Motion) -> str:
-    x, base = 244, 89
-    tails = []
-    for rows in cat.TAILS:
-        c = Canvas(W, H)
-        c.sprite(x + 23, base - len(rows), rows, colors)
-        tails.append(c.svg())
-    out = m.cycle("tail", tails, [1.1, 0.35, 0.7, 0.35], [0, 1, 2, 1])
-    body = Canvas(W, H)
-    body.sprite(x, base - len(cat.SIT), cat.SIT, colors)
-    out += body.svg()
-
-    def part_of(rows: dict[int, str]) -> str:
-        c = Canvas(W, H)
-        for j, row in rows.items():
-            for i, ch in enumerate(row):  # cover the open eyes or the upright ear
-                old = cat.SIT[j][i]
-                if ch != old and ch in colors:
-                    c.dot(x + i, base - len(cat.SIT) + j, colors[ch])
-        return c.svg()
-
-    cls = m.add("blink", [(0, "opacity:0"), (46, "opacity:1"), (49, "opacity:0"), (93, "opacity:1"), (96, "opacity:0"), (100, "opacity:0")], 6.5, "step-end")
-    return out + f'<g class="{cls}" opacity="0">{part_of(cat.SIT_BLINK)}</g>'
-
-
 def draw(data: dict) -> str:
     w = data["weather"]
     kind, now = w["kind"], data["now"]
@@ -843,7 +786,7 @@ def draw(data: dict) -> str:
     cone = "".join(f"M{191 - j} {70 + j}h{12 + j}v1h-{12 + j}z" for j in range(20))
     out += [e.svg(), CLOCK if data.get("live") else still_clock(m, now), sign, commit_log(data["commits"], m, rnd), lights(data["days"], m, rnd)]
     out.append(f'<g{lamp_time}>{lamp_on.svg()}<path fill="#ffd98a" opacity=".17" d="{cone}"/><rect x="166" y="91" width="39" height="1" fill="#ffe3a3" opacity=".6"/></g>')
-    out += [steam(m, day.hue(lambda look: "#ffffff" if look else "#b9c8e6")), kitty(m, day)]
+    out += [steam(m, day.hue(lambda look: "#ffffff" if look else "#b9c8e6")), Life(now.date(), m, day).draw()]
     # rounded corners, cut on the grid
     corner = "M3 0H317V1H319V3H320V149H319V151H317V152H3V151H1V149H0V3H1V1H3Z"
     body = f'<style>{day.css()}</style><clipPath id="card"><path d="{corner}"/></clipPath><g clip-path="url(#card)">{"".join(out)}</g>'
